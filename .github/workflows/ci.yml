@@ -64,6 +64,12 @@ jobs:
         working-directory: apps/backend
         run: ruff format --check .
 
+      - name: Architecture boundaries check
+        working-directory: apps/backend
+        run: |
+          python scripts/check_architecture_boundaries.py
+          python -m unittest scripts/test_architecture_boundaries.py
+
       - name: Migrations apply
         working-directory: apps/backend
         env:
