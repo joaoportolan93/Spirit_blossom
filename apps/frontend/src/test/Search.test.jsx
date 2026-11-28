@@ -127,6 +127,8 @@ describe("Search Page Component", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("search-error")).toBeInTheDocument();
+      expect(screen.queryByTestId("empty-search-people")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("empty-search-posts")).not.toBeInTheDocument();
     });
 
     // Query com 1 caractere não faz busca e exibe aviso

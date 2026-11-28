@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { api, initCsrf } from "../services/api";
+import { api, getSessionStatus, initCsrf } from "../services/api";
 import { applyTheme, getInitialTheme } from "../utils/theme";
 import i18n from "../i18n";
 
@@ -14,30 +14,21 @@ export function AuthProvider({ children }) {
     applyTheme(getInitialTheme());
   }, []);
 
-  // Verifica estado de autenticação na inicialização sem depender de storage
+  // Verifica estado de autenticação sem gerar 401 para visitantes anônimos
   useEffect(() => {
     let isMounted = true;
 
     async function checkAuth() {
       await initCsrf();
       try {
-        // Testa se o cookie de acesso/refresh é válido buscando notificações ou feed
-        const res = await api.get("/api/notifications/");
-        if (isMounted && res.status === 200) {
-          let userData = { is_authenticated: true };
-          try {
-            const meRes = await api.get("/api/auth/me/");
-            if (meRes?.data && Object.keys(meRes.data).length > 0) {
-              userData = { ...meRes.data, is_authenticated: true };
-              if (meRes.data.theme) applyTheme(meRes.data.theme);
-              if (meRes.data.language) i18n.changeLanguage(meRes.data.language);
-            }
-          } catch {
-            // fallback
-          }
-          if (isMounted) {
-            setUser((prev) => prev || userData);
-          }
+        const session = await getSessionStatus();
+        if (isMounted && session?.authenticated) {
+          const userInfo = session.user || {};
+          if (userInfo.theme) applyTheme(userInfo.theme);
+          if (userInfo.language) i18n.changeLanguage(userInfo.language);
+          setUser((prev) => prev || { ...userInfo, is_authenticated: true });
+        } else if (isMounted) {
+          setUser(null);
         }
       } catch {
         if (isMounted) {

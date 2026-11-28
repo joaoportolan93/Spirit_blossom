@@ -44,6 +44,8 @@ export function Search() {
         setPosts(res.data || []);
       }
     } catch {
+      setUsers([]);
+      setPosts([]);
       setError(t("errors.generic"));
     } finally {
       setLoading(false);
@@ -134,7 +136,7 @@ export function Search() {
       {loading ? (
         <div className="text-sm text-zinc-500">Carregando...</div>
       ) : tab === "people" ? (
-        searched && users.length === 0 ? (
+        !error && searched && users.length === 0 ? (
           <div data-testid="empty-search-people" className="text-sm text-zinc-500">
             {t("search.empty_people")}
           </div>
@@ -174,7 +176,7 @@ export function Search() {
           </ul>
         )
       ) : (
-        searched && posts.length === 0 ? (
+        !error && searched && posts.length === 0 ? (
           <div data-testid="empty-search-posts" className="text-sm text-zinc-500">
             {t("search.empty_posts")}
           </div>

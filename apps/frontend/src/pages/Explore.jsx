@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useContext } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Hash, X } from "lucide-react";
-import { api, getTrendingHashtags } from "../services/api";
+import { api, getTrendingHashtags, hydrateFeedPosts } from "../services/api";
 import { PostCard } from "../components/PostCard";
 import { FollowSuggestions } from "../components/FollowSuggestions";
 import { AuthContext } from "../hooks/useAuth";
@@ -26,7 +26,7 @@ export function Explore() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [trendingTags, setTrendingTags] = useState([]);
 
-  const loadExplore = useCallback(async (cursor = null) => {
+  const loadExplore = useCallback(async (cursor = null, isCancelled = null) => {
     try {
       const params = new URLSearchParams();
       if (cursor) params.append("cursor", cursor);
@@ -34,21 +34,10 @@ export function Explore() {
       const qs = params.toString() ? `?${params.toString()}` : "";
       const url = `/api/feed/explore/${qs}`;
       const res = await api.get(url);
+      if (isCancelled?.()) return;
       const items = res.data?.items || [];
-
-      // Carrega os detalhes completos de cada publicação retornada no feed explorar
-      const postDetails = await Promise.all(
-        items.map(async (item) => {
-          try {
-            const detailRes = await api.get(`/api/posts/${item.post_id}/`);
-            return detailRes.data;
-          } catch {
-            return null;
-          }
-        })
-      );
-
-      const validPosts = postDetails.filter(Boolean);
+      const validPosts = await hydrateFeedPosts(items);
+      if (isCancelled?.()) return;
 
       if (cursor) {
         setPosts((prev) => [...prev, ...validPosts]);
@@ -58,16 +47,23 @@ export function Explore() {
 
       setNextCursor(res.data?.next_cursor || null);
     } catch {
+      if (isCancelled?.()) return;
       if (!cursor) setPosts([]);
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (!isCancelled?.()) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }, [activeHashtag]);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
-    loadExplore();
+    loadExplore(null, () => cancelled);
+    return () => {
+      cancelled = true;
+    };
   }, [loadExplore]);
 
   useEffect(() => {

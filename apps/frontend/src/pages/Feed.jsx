@@ -8,7 +8,7 @@ import { UserMiniCard } from "../components/UserMiniCard";
 import { FollowSuggestions } from "../components/FollowSuggestions";
 import { AuthContext } from "../hooks/useAuth";
 import { APP_NAME } from "../config/brand";
-import { api } from "../services/api";
+import { api, hydrateFeedPosts } from "../services/api";
 import {
   PenSquare,
 } from "lucide-react";
@@ -38,59 +38,33 @@ function RightSidebar({ isAuthenticated }) {
   );
 }
 
+/** Busca e hidrata uma página de feed (/api/feed/following/ ou /api/feed/explore/). */
+async function fetchFeedPage(endpoint, cursor = null, fallbackCursor = false) {
+  const url = cursor ? `${endpoint}?cursor=${cursor}` : endpoint;
+  const res = await api.get(url);
+
+  if (Array.isArray(res.data)) {
+    const items = res.data;
+    const nextCursor =
+      fallbackCursor && items.length === 20 ? items[items.length - 1].id : null;
+    return { items, nextCursor };
+  }
+
+  const posts = await hydrateFeedPosts(res.data?.items || []);
+  return { items: posts, nextCursor: res.data?.next_cursor || null };
+}
+
 /**
  * Busca o feed "Seguindo" — apenas posts de quem o usuário segue.
  * Endpoint correto: /api/feed/following/ (backend get_following_feed)
  */
 async function fetchFollowingFeed(cursor = null) {
-  const url = cursor
-    ? `/api/feed/following/?cursor=${cursor}`
-    : "/api/feed/following/";
-  const res = await api.get(url);
-
-  // Resposta lista plana (edge case / testes)
-  if (Array.isArray(res.data)) {
-    const items = res.data;
-    const nextCursor =
-      items.length === 20 ? items[items.length - 1].id : null;
-    return { items, nextCursor };
-  }
-
-  const rawItems = res.data?.items || [];
-  const postDetails = await Promise.allSettled(
-    rawItems.map((item) =>
-      api.get(`/api/posts/${item.post_id || item.id}/`)
-    )
-  );
-  const posts = postDetails
-    .filter((r) => r.status === "fulfilled")
-    .map((r) => r.value.data);
-
-  return { items: posts, nextCursor: res.data?.next_cursor || null };
+  return fetchFeedPage("/api/feed/following/", cursor, true);
 }
 
 /** Busca o feed "Para você" (endpoint /api/feed/explore/ do backend). */
 async function fetchForYouFeed(cursor = null) {
-  const url = cursor
-    ? `/api/feed/explore/?cursor=${cursor}`
-    : "/api/feed/explore/";
-  const res = await api.get(url);
-
-  if (Array.isArray(res.data)) {
-    return { items: res.data, nextCursor: null };
-  }
-
-  const rawItems = res.data?.items || [];
-  const postDetails = await Promise.allSettled(
-    rawItems.map((item) =>
-      api.get(`/api/posts/${item.post_id || item.id}/`)
-    )
-  );
-  const posts = postDetails
-    .filter((r) => r.status === "fulfilled")
-    .map((r) => r.value.data);
-
-  return { items: posts, nextCursor: res.data?.next_cursor || null };
+  return fetchFeedPage("/api/feed/explore/", cursor, false);
 }
 
 export function Feed() {
@@ -202,7 +176,7 @@ export function Feed() {
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 flex gap-6">
       {/* Coluna central do Feed */}
-      <div role="main" className="flex-1 min-w-0 max-w-[640px]">
+      <div className="flex-1 min-w-0 max-w-[640px]">
         {/* Header do Feed: Título e Botão "+ Novo Post" */}
         <div className="flex items-center justify-between mb-2">
           <h1 className="text-xl font-bold tracking-tight text-white">

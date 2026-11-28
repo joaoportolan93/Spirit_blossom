@@ -112,14 +112,16 @@ describe("Onda 7b — Autocomplete, Filtro por Hashtag e Páginas Legais", () =>
           data: { items: [], next_cursor: null },
         });
       }
-      if (url === "/api/posts/p-tag-1/") {
+      if (url === "/api/posts/batch/?ids=p-tag-1") {
         return Promise.resolve({
-          data: {
-            id: "p-tag-1",
-            author: { username: "alice" },
-            content_text: "Post com #lumen",
-            created_at: new Date().toISOString(),
-          },
+          data: [
+            {
+              id: "p-tag-1",
+              author: { username: "alice" },
+              content_text: "Post com #lumen",
+              created_at: new Date().toISOString(),
+            },
+          ],
         });
       }
       return Promise.resolve({ data: {} });
@@ -404,8 +406,8 @@ describe("Onda 7b — Autocomplete, Filtro por Hashtag e Páginas Legais", () =>
 
     window.history.pushState({}, "", "/");
     vi.spyOn(api, "get").mockImplementation((url) => {
-      if (url === "/api/auth/me/") {
-        return Promise.resolve({ status: 200, data: { username: "me" } });
+      if (url === "/api/auth/session/") {
+        return Promise.resolve({ status: 200, data: { authenticated: true, user: { username: "me" } } });
       }
       if (url === "/api/notifications/") {
         return Promise.resolve({ status: 200, data: [] });

@@ -7,6 +7,7 @@ import inspect
 import os
 
 import pytest
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -120,6 +121,18 @@ class TestSearch:
         client = _client_for(user)
         response = client.get("/api/posts/search/")
         assert response.status_code == 400
+
+    @override_settings(DEBUG=True)
+    def test_busca_posts_com_debug_true_nao_quebra_sqlite(self):
+        """Regressão: busca de posts com DEBUG=True não falha em last_executed_query."""
+        user = UserFactory()
+        post = PostFactory(author=user, content_text="Publicação de busca em modo debug")
+        client = _client_for(user)
+        response = client.get("/api/posts/search/?q=busca")
+        assert response.status_code == status.HTTP_200_OK
+        if _is_sqlite:
+            ids = [item["id"] for item in response.json()]
+            assert str(post.pk) in ids
 
 
 @pytest.mark.django_db

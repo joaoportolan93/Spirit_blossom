@@ -230,3 +230,24 @@ class TestPostContrato:
         response = client.post("/api/posts/", {"content_text": "Teste de contrato."})
         assert response.status_code == 201
         jsonschema.validate(instance=response.data, schema=POST_SCHEMA)
+
+    def test_batch_posts_retorna_posts_visiveis_na_ordem(self, db):
+        """GET /api/posts/batch/ hidrata posts visíveis preservando ordem e omitindo privados."""
+        viewer = UserFactory()
+        other = UserFactory()
+        p1 = PostFactory(author=viewer, content_text="Post 1")
+        p2 = PostFactory(author=other, content_text="Post 2", visibility="public")
+        p_priv = PostFactory(author=other, content_text="Privado", visibility="circle")
+
+        client = _client_for(viewer)
+        resp = client.get(f"/api/posts/batch/?ids={p2.id},{p_priv.id},{p1.id},{p2.id}")
+        assert resp.status_code == 200
+        ids = [item["id"] for item in resp.json()]
+        assert ids == [str(p2.id), str(p1.id)]
+
+        empty_resp = client.get("/api/posts/batch/")
+        assert empty_resp.status_code == 200
+        assert empty_resp.json() == []
+
+        bad_resp = client.get("/api/posts/batch/?ids=not-a-uuid")
+        assert bad_resp.status_code == 400

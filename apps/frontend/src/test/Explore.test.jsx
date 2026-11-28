@@ -31,28 +31,31 @@ describe("Explore Page Component", () => {
           },
         });
       }
-      if (url === "/api/posts/p1/") {
+      if (url === "/api/posts/batch/?ids=p1%2Cp_invalido") {
         return Promise.resolve({
-          data: {
-            id: "p1",
-            author: { username: "explorador" },
-            content_text: "Post descoberto no Explorar!",
-            created_at: new Date().toISOString(),
-          },
+          data: [
+            {
+              id: "p1",
+              author: { username: "explorador" },
+              content_text: "Post descoberto no Explorar!",
+              created_at: new Date().toISOString(),
+            },
+          ],
         });
       }
-      if (url === "/api/posts/p2/") {
+      if (url === "/api/posts/batch/?ids=p2") {
         return Promise.resolve({
-          data: {
-            id: "p2",
-            author: { username: "outro_explorador" },
-            content_text: "Segundo post carregado!",
-            created_at: new Date().toISOString(),
-          },
+          data: [
+            {
+              id: "p2",
+              author: { username: "outro_explorador" },
+              content_text: "Segundo post carregado!",
+              created_at: new Date().toISOString(),
+            },
+          ],
         });
       }
-      // Simula 404 para p_invalido
-      return Promise.reject(new Error("Post não encontrado"));
+      return Promise.resolve({ data: [] });
     });
 
     render(
