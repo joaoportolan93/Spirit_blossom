@@ -27,6 +27,7 @@ from core.views.auth import (
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RegisterView,
+    SessionStatusView,
     TokenRefreshView,
     UserDataExportView,
     UserSearchView,
@@ -45,6 +46,7 @@ from core.views.posts import (
     DraftDetailView,
     DraftListCreateView,
     DraftPublishView,
+    PostBatchView,
     PostBookmarkView,
     PostDetailView,
     PostLikeView,
@@ -77,6 +79,7 @@ auth_patterns = [
     path("refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("me/", CurrentUserView.as_view(), name="current_user"),
+    path("session/", SessionStatusView.as_view(), name="session_status"),
     path("change-password/", ChangePasswordView.as_view(), name="change_password"),
     path(
         "password-reset/request/",
@@ -102,6 +105,7 @@ users_patterns = [
 
 posts_patterns = [
     path("", PostListCreateView.as_view(), name="post_list_create"),
+    path("batch/", PostBatchView.as_view(), name="post_batch"),
     path("search/", PostSearchView.as_view(), name="post_search"),
     path("bookmarks/", BookmarkedPostListView.as_view(), name="post_bookmarks"),
     path("drafts/", DraftListCreateView.as_view(), name="draft_list_create"),

@@ -117,6 +117,34 @@ def get_post_detail_for_user(*, post_id, user) -> Optional[Post]:
         return None
 
 
+def get_posts_batch(*, post_ids: list[str], user) -> list[Post]:
+    """Retorna posts visíveis em lote preservando a ordem dos IDs solicitados."""
+    if not post_ids:
+        return []
+    if len(post_ids) > 50:
+        raise ValueError("Máximo de 50 IDs por requisição.")
+
+    ordered_uuids: list[uuid.UUID] = []
+    seen: set[uuid.UUID] = set()
+    for raw_id in post_ids:
+        try:
+            parsed = uuid.UUID(str(raw_id).strip())
+        except (ValueError, AttributeError):
+            raise ValueError("ID de post inválido.")
+        if parsed not in seen:
+            seen.add(parsed)
+            ordered_uuids.append(parsed)
+
+    qs = (
+        visible_posts_for(user)
+        .filter(id__in=ordered_uuids)
+        .select_related("author", "author__profile")
+        .prefetch_related("media")
+    )
+    by_id = {post.id: post for post in qs}
+    return [by_id[uid] for uid in ordered_uuids if uid in by_id]
+
+
 def list_bookmarked_posts(*, user, cursor: Optional[str] = None, limit: int = 20) -> QuerySet:
     """
     Lista publicações salvas pelo usuário que ainda são visíveis para ele (ADR-N21 / Onda 3b).

@@ -19,7 +19,14 @@ def patch_sqlite():
     SearchVector.as_sqlite = search_vector_as_sqlite
 
     def search_query_as_sqlite(self, compiler, connection):
-        val = getattr(self, "value", str(self))
+        val = next(
+            (
+                expr.value
+                for expr in self.get_source_expressions()
+                if getattr(expr, "value", None) is not None
+            ),
+            getattr(self, "value", str(self)),
+        )
         return "%s", [val]
 
     SearchQuery.as_sqlite = search_query_as_sqlite
@@ -27,8 +34,9 @@ def patch_sqlite():
     def search_vector_exact_as_sqlite(self, qn, connection):
         lhs, lhs_params = self.process_lhs(qn, connection)
         rhs, rhs_params = self.process_rhs(qn, connection)
-        params = lhs_params + rhs_params
-        return f"{lhs} LIKE ('%' || {rhs} || '%')", params
+        # Parametriza curingas LIKE para evitar ValueError no last_executed_query com DEBUG=True
+        params = [*lhs_params, "%", *rhs_params, "%"]
+        return f"{lhs} LIKE (%s || {rhs} || %s)", params
 
     SearchVectorExact.as_sqlite = search_vector_exact_as_sqlite
 

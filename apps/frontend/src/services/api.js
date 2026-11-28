@@ -93,13 +93,55 @@ api.interceptors.response.use(
 
 /**
  * Chama /api/auth/csrf/ na inicialização do app para obter o cookie csrftoken.
+ * Deduplica chamadas concorrentes (ex.: React.StrictMode em dev).
  */
+let csrfPromise = null;
+
 export async function initCsrf() {
-  try {
-    await api.get("/api/auth/csrf/");
-  } catch {
-    // Ignora falhas de rede inicial, o app tentará novamente nas requisições
+  if (!csrfPromise) {
+    csrfPromise = api
+      .get("/api/auth/csrf/")
+      .then(() => undefined)
+      .catch(() => undefined)
+      .finally(() => {
+        csrfPromise = null;
+      });
   }
+  return csrfPromise;
+}
+
+let sessionPromise = null;
+
+/**
+ * Consulta o estado da sessão atual sem disparar 401 para visitantes anônimos.
+ */
+export async function getSessionStatus() {
+  if (!sessionPromise) {
+    sessionPromise = api
+      .get("/api/auth/session/")
+      .then((res) => res.data)
+      .finally(() => {
+        sessionPromise = null;
+      });
+  }
+  return sessionPromise;
+}
+
+/**
+ * Hidrata os itens retornados por /api/feed/* em uma única chamada /api/posts/batch/.
+ */
+export async function hydrateFeedPosts(rawItems, { signal } = {}) {
+  const ids = (rawItems || [])
+    .map((item) => item.post_id || item.id)
+    .filter(Boolean);
+  if (ids.length === 0) return [];
+
+  const config = signal ? { signal } : undefined;
+  const res = await api.get(
+    `/api/posts/batch/?ids=${encodeURIComponent(ids.join(","))}`,
+    config
+  );
+  return Array.isArray(res.data) ? res.data : [];
 }
 
 

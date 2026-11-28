@@ -45,6 +45,7 @@ from core.services.auth import (
     logout_user,
     refresh_user_tokens,
     request_password_reset,
+    resolve_session_from_cookies,
     search_users,
     set_access_cookie,
     set_refresh_cookie,
@@ -431,6 +432,40 @@ class CurrentUserView(APIView):
     def get(self, request):
         serializer = CurrentUserSerializer(request.user)
         return Response(serializer.data)
+
+
+class SessionStatusView(APIView):
+    """
+    GET /api/auth/session/
+    Verifica sessão atual sem retornar 401 para visitantes anônimos.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        cfg = getattr(settings, "SIMPLE_JWT", {})
+        access_cookie = cfg.get("AUTH_COOKIE", "access_token")
+        refresh_cookie = cfg.get("AUTH_COOKIE_REFRESH", "refresh_token")
+
+        user, new_access, new_refresh = resolve_session_from_cookies(
+            raw_access_token=request.COOKIES.get(access_cookie),
+            raw_refresh_token=request.COOKIES.get(refresh_cookie),
+        )
+        if not user:
+            return Response({"authenticated": False}, status=status.HTTP_200_OK)
+
+        response = Response(
+            {
+                "authenticated": True,
+                "user": CurrentUserSerializer(user).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+        if new_access and new_refresh:
+            set_access_cookie(response, new_access)
+            set_refresh_cookie(response, new_refresh)
+        return response
 
 
 class ChangePasswordView(APIView):

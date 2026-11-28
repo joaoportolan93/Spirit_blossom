@@ -57,10 +57,10 @@ describe("useAuth Hook & AuthProvider", () => {
     consoleSpy.mockRestore();
   });
 
-  it("2. Inicialização: usuário autenticado quando /api/notifications/ retorna 200", async () => {
+  it("2. Inicialização: usuário autenticado quando /api/auth/session/ retorna authenticated=true", async () => {
     vi.spyOn(api, "get").mockImplementation((url) => {
-      if (url.includes("/api/notifications/")) {
-        return Promise.resolve({ status: 200, data: [] });
+      if (url.includes("/api/auth/session/")) {
+        return Promise.resolve({ status: 200, data: { authenticated: true, user: {} } });
       }
       return Promise.resolve({ status: 200, data: {} });
     });
@@ -79,10 +79,10 @@ describe("useAuth Hook & AuthProvider", () => {
     });
   });
 
-  it("3. Inicialização: visitante anônimo quando /api/notifications/ falha com 401", async () => {
+  it("3. Inicialização: visitante anônimo quando /api/auth/session/ retorna authenticated=false", async () => {
     vi.spyOn(api, "get").mockImplementation((url) => {
-      if (url.includes("/api/notifications/")) {
-        return Promise.reject(new Error("Unauthorized"));
+      if (url.includes("/api/auth/session/")) {
+        return Promise.resolve({ status: 200, data: { authenticated: false } });
       }
       return Promise.resolve({ status: 200, data: {} });
     });
@@ -101,8 +101,8 @@ describe("useAuth Hook & AuthProvider", () => {
 
   it("4. Operações de login e logout atualizam o estado do usuário", async () => {
     vi.spyOn(api, "get").mockImplementation((url) => {
-      if (url.includes("/api/notifications/")) {
-        return Promise.reject(new Error("Unauthorized"));
+      if (url.includes("/api/auth/session/")) {
+        return Promise.resolve({ status: 200, data: { authenticated: false } });
       }
       return Promise.resolve({ status: 200, data: {} });
     });
@@ -145,8 +145,8 @@ describe("useAuth Hook & AuthProvider", () => {
 
   it("5. Operação de registro atualiza o estado com dados cadastrados", async () => {
     vi.spyOn(api, "get").mockImplementation((url) => {
-      if (url.includes("/api/notifications/")) {
-        return Promise.reject(new Error("Unauthorized"));
+      if (url.includes("/api/auth/session/")) {
+        return Promise.resolve({ status: 200, data: { authenticated: false } });
       }
       return Promise.resolve({ status: 200, data: {} });
     });

@@ -269,6 +269,38 @@ def refresh_user_tokens(*, raw_refresh_token: str) -> Tuple[str, str]:
     return str(new_access), str(new_refresh)
 
 
+def resolve_session_from_cookies(
+    *,
+    raw_access_token: Optional[str],
+    raw_refresh_token: Optional[str],
+) -> Tuple[Optional[User], Optional[str], Optional[str]]:
+    """
+    Resolve usuário autenticado a partir dos cookies JWT sem lançar 401.
+    Retorna (user, new_access, new_refresh) ou (None, None, None) se anônimo/inválido.
+    """
+    if raw_access_token:
+        try:
+            decoded = AccessToken(raw_access_token)
+            user = User.objects.select_related("profile").get(pk=decoded["user_id"])
+            if user.status == User.Status.SUSPENDED:
+                user.check_and_expire_ban()
+            if user.is_valid_for_auth:
+                return user, None, None
+        except (TokenError, User.DoesNotExist, KeyError, TypeError, ValueError):
+            pass
+
+    if raw_refresh_token:
+        try:
+            new_access, new_refresh = refresh_user_tokens(raw_refresh_token=raw_refresh_token)
+            decoded = AccessToken(new_access)
+            user = User.objects.select_related("profile").get(pk=decoded["user_id"])
+            return user, new_access, new_refresh
+        except (TokenError, User.DoesNotExist, KeyError, TypeError, ValueError):
+            pass
+
+    return None, None, None
+
+
 def logout_user(*, raw_refresh_token: Optional[str]) -> None:
     """Blacklista o refresh token se fornecido."""
     if raw_refresh_token:

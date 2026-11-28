@@ -337,6 +337,7 @@ export function PostPage() {
   // ── MODO PADRÃO (Post + Árvore de Comentários ou Respostas Ocultas) ───────
   return (
     <div className="max-w-2xl mx-auto px-3 sm:px-4 py-4 sm:py-6" data-testid="post-page">
+      <h1 className="sr-only">{t("post.detail_title", "Detalhes da publicação")}</h1>
       {/* Botão voltar */}
       <div className="mb-3">
         <button
@@ -443,9 +444,9 @@ export function PostPage() {
           {/* Header da seção e ordenação */}
           <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-800">
             <div className="flex items-center gap-2">
-              <h3 className="font-semibold text-zinc-200 text-sm">
+              <h2 className="font-semibold text-zinc-200 text-sm">
                 {t("comments.title", "Comentários")}
-              </h3>
+              </h2>
               {isOwner && (post.hidden_comments_count || 0) > 0 && (
                 <button
                   type="button"

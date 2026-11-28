@@ -471,6 +471,7 @@ class TestAllRoutesRequireAuthenticationForAnonymous:
         "/api/auth/register/",
         "/api/auth/refresh/",
         "/api/auth/logout/",
+        "/api/auth/session/",
         "/api/auth/password-reset/request/",
         "/api/auth/password-reset/confirm/",
         "/api/auth/google/",
@@ -558,3 +559,44 @@ class TestAuthenticationEdgeCases:
         with pytest.raises(Exception) as exc_inactive:
             auth.authenticate(req_inactive)
         assert "Conta inativa ou suspensa" in str(exc_inactive.value)
+
+
+@pytest.mark.django_db
+class TestSessionStatusEndpoint:
+    """Cobre GET /api/auth/session/ para anônimo, access válido e renovação via refresh."""
+
+    def test_session_anonimo_retorna_200_false(self):
+        client = APIClient()
+        res = client.get("/api/auth/session/")
+        assert res.status_code == status.HTTP_200_OK
+        assert res.json() == {"authenticated": False}
+
+    def test_session_access_valido_retorna_usuario(self):
+        user = UserFactory()
+        client = make_client()
+        set_auth_cookies_res = RefreshToken.for_user(user)
+        client.cookies["access_token"] = str(set_auth_cookies_res.access_token)
+        res = client.get("/api/auth/session/")
+        assert res.status_code == status.HTTP_200_OK
+        data = res.json()
+        assert data["authenticated"] is True
+        assert data["user"]["username"] == user.username
+
+    def test_session_refresh_cookie_renova_tokens(self):
+        user = UserFactory()
+        refresh = RefreshToken.for_user(user)
+        client = APIClient()
+        client.cookies["access_token"] = "expired.invalid.token"
+        client.cookies["refresh_token"] = str(refresh)
+        res = client.get("/api/auth/session/")
+        assert res.status_code == status.HTTP_200_OK
+        assert res.json()["authenticated"] is True
+        assert "access_token" in res.cookies
+
+    def test_session_tokens_invalidos_retorna_false(self):
+        client = APIClient()
+        client.cookies["access_token"] = "bad.token"
+        client.cookies["refresh_token"] = "bad.refresh"
+        res = client.get("/api/auth/session/")
+        assert res.status_code == status.HTTP_200_OK
+        assert res.json() == {"authenticated": False}

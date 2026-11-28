@@ -14,6 +14,7 @@ from core.services.posts import (
     delete_post,
     get_draft_for_author,
     get_post_detail_for_user,
+    get_posts_batch,
     get_trending_hashtags,
     like_post,
     list_bookmarked_posts,
@@ -99,6 +100,28 @@ class PostDetailView(APIView):
         except PermissionError as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class PostBatchView(APIView):
+    """
+    GET /api/posts/batch/?ids=<uuid1>,<uuid2>,...
+    Hidrata múltiplos posts visíveis em uma única requisição.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        ids_raw = request.query_params.get("ids", "").strip()
+        if not ids_raw:
+            return Response([])
+        id_list = [part.strip() for part in ids_raw.split(",") if part.strip()]
+        try:
+            posts = get_posts_batch(post_ids=id_list, user=request.user)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        serializer = PostSerializer(posts, many=True, context={"request": request})
+        return Response(serializer.data)
 
 
 class PostSearchView(APIView):
