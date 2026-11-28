@@ -28,6 +28,12 @@ repos:
         language: system
         files: ^services/feed/src/.*\.rs$
         pass_filenames: false
+      - id: backend-architecture-boundaries
+        name: backend architecture boundaries
+        entry: python apps/backend/scripts/check_architecture_boundaries.py
+        language: system
+        files: ^apps/backend/(core|comments|architecture_boundaries\.toml|scripts/check_architecture_boundaries\.py)
+        pass_filenames: false
 
   # Geral — trailing whitespace, EOF, yaml, large files
   - repo: https://github.com/pre-commit/pre-commit-hooks

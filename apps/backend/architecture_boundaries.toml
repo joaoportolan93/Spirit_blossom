@@ -1,0 +1,155 @@
+# Declarative module boundary rules for the Django backend.
+# Checked locally and in CI via: python scripts/check_architecture_boundaries.py
+
+[settings]
+packages = ["core", "comments"]
+enforce_no_cycles = true
+
+[[rules]]
+name = "models-no-upper-layers"
+source = "core.models"
+forbidden = [
+    "core.views",
+    "core.serializers",
+    "core.services",
+    "core.tasks",
+    "core.authentication",
+    "core.throttles",
+    "comments.views",
+    "comments.serializers",
+    "comments.services",
+    "comments.selectors",
+]
+
+[[rules]]
+name = "comments-models-no-upper-layers"
+source = "comments.models"
+forbidden = [
+    "core.views",
+    "core.serializers",
+    "core.services",
+    "core.tasks",
+    "comments.views",
+    "comments.serializers",
+    "comments.services",
+    "comments.selectors",
+]
+
+[[rules]]
+name = "utils-pure"
+source = "core.utils"
+forbidden = [
+    "core.models",
+    "core.views",
+    "core.serializers",
+    "core.services",
+    "core.tasks",
+    "comments",
+]
+
+[[rules]]
+name = "services-no-presentation-or-tasks"
+source = "core.services"
+forbidden = [
+    "core.views",
+    "core.serializers",
+    "core.tasks",
+    "core.authentication",
+    "core.throttles",
+    "comments.views",
+    "comments.serializers",
+    "comments.services",
+    "comments.selectors",
+]
+
+[[rules]]
+name = "comments-services-no-views-or-serializers"
+source = "comments.services"
+forbidden = [
+    "core.views",
+    "core.serializers",
+    "core.tasks",
+    "comments.views",
+    "comments.serializers",
+]
+
+[[rules]]
+name = "comments-selectors-read-only"
+source = "comments.selectors"
+forbidden = [
+    "core.views",
+    "core.serializers",
+    "core.services",
+    "core.tasks",
+    "comments.views",
+    "comments.serializers",
+    "comments.services",
+]
+
+[[rules]]
+name = "serializers-no-views-or-tasks"
+source = "core.serializers"
+forbidden = [
+    "core.views",
+    "core.tasks",
+    "comments.views",
+]
+
+[[rules]]
+name = "comments-serializers-no-views-or-tasks"
+source = "comments.serializers"
+forbidden = [
+    "core.views",
+    "core.tasks",
+    "comments.views",
+]
+
+[[rules]]
+name = "tasks-no-views-or-serializers"
+source = "core.tasks"
+forbidden = [
+    "core.views",
+    "core.serializers",
+    "comments.views",
+    "comments.serializers",
+]
+
+[[rules]]
+name = "views-no-tasks-or-management"
+source = "core.views"
+forbidden = [
+    "core.tasks",
+    "core.management",
+    "comments.selectors",
+]
+
+[[rules]]
+name = "comments-views-no-tasks-or-core-views"
+source = "comments.views"
+forbidden = [
+    "core.tasks",
+    "core.views",
+    "core.serializers",
+    "core.management",
+]
+
+# Explicit legacy exceptions (known technical debt — do not add new entries without justification).
+[[exceptions.edges]]
+source = "core.models.feature_flags"
+target = "core.services.feature_flags"
+reason = "Legacy lazy cache invalidation inside FeatureFlag.save/delete; extract to signal/service."
+
+[[exceptions.edges]]
+source = "core.models.users"
+target = "core.services.user_lifecycle"
+reason = "Legacy lazy unban call in User.check_and_expire_ban; invoke service from auth/views."
+
+[[exceptions.edges]]
+source = "core.utils.visibility"
+target = "core.models"
+reason = "Domain visibility helper querying Block/Mute/CloseFriend models."
+
+[[exceptions.edges]]
+source = "core.services.notifications"
+target = "core.tasks"
+reason = "Legacy lazy Celery dispatch inside _schedule_push; extract async dispatcher."
