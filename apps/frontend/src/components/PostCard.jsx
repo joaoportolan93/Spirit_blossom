@@ -57,7 +57,7 @@ export function PostMediaGrid({ media, authorName, t, onOpenLightbox, compact = 
 
   const isSingle = media.length === 1;
   const isThree = media.length === 3;
-  const maxWidthClass = compact ? "max-w-lg" : "max-w-full";
+  const maxWidthClass = "max-w-full";
   const gridClass = isSingle
     ? "grid grid-cols-1"
     : "grid grid-cols-2 gap-1.5";
@@ -75,17 +75,17 @@ export function PostMediaGrid({ media, authorName, t, onOpenLightbox, compact = 
 
         let cellSizeClass;
         if (isSingle) {
-          cellSizeClass = compact ? "max-h-64 sm:max-h-72" : "max-h-96";
+          cellSizeClass = compact ? "max-h-80 sm:max-h-96" : "max-h-[480px]";
         } else if (media.length === 2) {
-          cellSizeClass = compact ? "h-40 sm:h-44" : "h-56";
+          cellSizeClass = compact ? "h-48 sm:h-56" : "h-64";
         } else if (isThree) {
           if (idx === 0) {
-            cellSizeClass = compact ? "row-span-2 h-64 sm:h-72" : "row-span-2 h-80";
+            cellSizeClass = compact ? "row-span-2 h-72 sm:h-80" : "row-span-2 h-88";
           } else {
-            cellSizeClass = compact ? "h-[125px] sm:h-[141px]" : "h-[157px]";
+            cellSizeClass = compact ? "h-[140px] sm:h-[156px]" : "h-[172px]";
           }
         } else {
-          cellSizeClass = compact ? "h-32 sm:h-36" : "h-44";
+          cellSizeClass = compact ? "h-40 sm:h-48" : "h-52";
         }
 
         return (
@@ -663,13 +663,17 @@ export function PostCard({
     <article
       data-testid="post-card"
       onClick={handleCardClick}
-      className={`bg-zinc-900 border border-zinc-800/80 rounded-2xl p-4 hover:border-zinc-700 hover:bg-zinc-900/90 transition-all relative shadow-sm ${
+      className={`bg-zinc-900 border border-zinc-800/80 rounded-2xl p-5 hover:border-zinc-700 hover:bg-zinc-900/90 transition-all relative shadow-sm ${
         isDetail ? "" : "cursor-pointer"
       }`}
     >
       <header className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full overflow-hidden bg-zinc-800 border-2 border-zinc-700/60 flex items-center justify-center font-bold text-sm text-zinc-300 shrink-0 ring-2 ring-zinc-900">
+          <Link
+            to={`/profile/${authorName}`}
+            onClick={(e) => e.stopPropagation()}
+            className="w-11 h-11 rounded-full overflow-hidden bg-zinc-800 border-2 border-zinc-700/60 flex items-center justify-center font-bold text-sm text-zinc-300 shrink-0 ring-2 ring-zinc-900 hover:border-pink-500/60 transition"
+          >
             {post.author?.avatar ? (
               <img
                 src={post.author.avatar}
@@ -679,17 +683,21 @@ export function PostCard({
             ) : (
               ((post.author?.display_name || authorName)[0] || "U").toUpperCase()
             )}
-          </div>
+          </Link>
           <div className="flex items-center gap-1.5 flex-wrap">
             {post.author?.display_name && (
-              <span className="font-semibold text-sm text-zinc-100">
+              <Link
+                to={`/profile/${authorName}`}
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold text-[15px] text-zinc-100 hover:text-pink-400 transition"
+              >
                 {post.author.display_name}
-              </span>
+              </Link>
             )}
             <Link
               to={`/profile/${authorName}`}
               onClick={(e) => e.stopPropagation()}
-              className="text-xs text-zinc-400 hover:text-pink-400 hover:underline transition"
+              className="text-xs sm:text-[13px] text-zinc-400 hover:text-pink-400 hover:underline transition"
             >
               @{authorName}
             </Link>
@@ -711,7 +719,7 @@ export function PostCard({
 
         <div className="flex items-center gap-2">
           {dateFormatted && (
-            <time className="text-xs text-zinc-500">{dateFormatted}</time>
+            <time className="text-xs sm:text-[13px] text-zinc-500">{dateFormatted}</time>
           )}
 
           {/* Menu «…» no estilo do Lumem */}
@@ -726,7 +734,7 @@ export function PostCard({
               className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-full transition-colors"
               title={t("post.actions", "Mais opções")}
             >
-              <MoreHorizontal size={16} />
+              <MoreHorizontal size={18} />
             </button>
 
             {showMenu && (
@@ -998,7 +1006,7 @@ export function PostCard({
           {displayedText && (
             <p
               data-testid="post-content"
-              className="text-sm text-zinc-100 whitespace-pre-wrap break-words overflow-hidden"
+              className="text-[15px] leading-relaxed text-zinc-100 whitespace-pre-wrap break-words overflow-hidden"
             >
               <RichText text={displayedText} />
             </p>

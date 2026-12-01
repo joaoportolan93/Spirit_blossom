@@ -326,6 +326,32 @@ export async function getProfileLikes(username) {
   return res.data;
 }
 
+export async function getProfileMedia(username) {
+  const res = await api.get(`/api/social/profile/${username}/media/`);
+  return res.data;
+}
+
+export async function getProfileFollowers(username, { cursor = null, limit = 20 } = {}) {
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", String(cursor));
+  params.set("limit", String(limit));
+  const res = await api.get(`/api/social/profile/${username}/followers/?${params.toString()}`);
+  return res.data;
+}
+
+export async function getProfileFollowing(username, { cursor = null, limit = 20 } = {}) {
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", String(cursor));
+  params.set("limit", String(limit));
+  const res = await api.get(`/api/social/profile/${username}/following/?${params.toString()}`);
+  return res.data;
+}
+
+export async function getBookmarkedPosts() {
+  const res = await api.get("/api/posts/bookmarks/");
+  return Array.isArray(res.data) ? res.data : [];
+}
+
 // ----------------------------------------------------------------------------
 // API de Notificações — Onda 7a
 // ----------------------------------------------------------------------------

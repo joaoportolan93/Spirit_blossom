@@ -28,6 +28,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 MAX_AVATAR_PIXELS = 25_000_000  # 25 MP
 MAX_AVATAR_DIMENSIONS = (512, 512)
+MAX_BANNER_DIMENSIONS = (1500, 500)
 
 # Onda 9 — post media
 MAX_POST_MEDIA_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB por arquivo
@@ -43,12 +44,10 @@ ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
-def sanitize_avatar_image(uploaded_file) -> ContentFile:
+def _sanitize_profile_image(uploaded_file, max_dims: tuple[int, int]) -> ContentFile:
     """
-    Valida e sanitiza um arquivo de imagem para uso seguro como avatar.
-
-    Lança ValidationError se o arquivo for inválido, corrompido ou malicioso.
-    Retorna ContentFile sanitizado pronto para salvar no UserProfile.avatar.
+    Valida e sanitiza uma imagem de perfil (avatar ou banner), removendo EXIF/GPS
+    e redimensionando proporcionalmente dentro de `max_dims`.
     """
     if not uploaded_file:
         raise ValidationError(_("Nenhum arquivo enviado."))
@@ -98,8 +97,8 @@ def sanitize_avatar_image(uploaded_file) -> ContentFile:
     except Exception:
         pass
 
-    # 7. Redimensionamento mantendo proporção para no máximo 512x512
-    img.thumbnail(MAX_AVATAR_DIMENSIONS, Image.Resampling.LANCZOS)
+    # 7. Redimensionamento mantendo proporção dentro do limite configurado
+    img.thumbnail(max_dims, Image.Resampling.LANCZOS)
 
     # 8. Recriação do buffer de pixels do zero descartando metadados e EOF payloads
     has_alpha = img.mode in ("RGBA", "LA", "P")
@@ -127,6 +126,20 @@ def sanitize_avatar_image(uploaded_file) -> ContentFile:
     # 9. Geração de nome aleatório criptograficamente seguro
     random_filename = f"{uuid.uuid4().hex}.{target_ext}"
     return ContentFile(out_buffer.getvalue(), name=random_filename)
+
+
+def sanitize_avatar_image(uploaded_file) -> ContentFile:
+    """
+    Valida e sanitiza um arquivo de imagem para uso seguro como avatar (máx. 512x512).
+    """
+    return _sanitize_profile_image(uploaded_file, MAX_AVATAR_DIMENSIONS)
+
+
+def sanitize_banner_image(uploaded_file) -> ContentFile:
+    """
+    Valida e sanitiza um arquivo de imagem para uso seguro como banner de perfil (máx. 1500x500).
+    """
+    return _sanitize_profile_image(uploaded_file, MAX_BANNER_DIMENSIONS)
 
 
 def _sanitize_post_image_internal(uploaded_file, max_side: int, max_dims: tuple) -> ContentFile:
@@ -258,18 +271,27 @@ def sanitize_post_media_images(uploaded_files: list) -> list:
     return [sanitize_post_media_image(f) for f in uploaded_files]
 
 
-def delete_old_avatar(profile) -> None:
+def delete_old_profile_image(profile, field_name: str = "avatar") -> None:
     """
-    Remove fisicamente o arquivo de avatar anterior do disco/armazenamento.
-    Evita acúmulo de arquivos órfãos no MEDIA_ROOT/avatars/.
+    Remove fisicamente arquivo de imagem de perfil (`avatar` ou `banner`) do storage.
     """
-    if not profile or not getattr(profile, "avatar", None):
+    if not profile or not getattr(profile, field_name, None):
         return
 
     try:
-        avatar_field = profile.avatar
-        if avatar_field.name:
-            avatar_field.storage.delete(avatar_field.name)
+        image_field = getattr(profile, field_name)
+        if image_field.name:
+            image_field.storage.delete(image_field.name)
     except Exception:
         # Não bloqueia fluxo caso o arquivo já tenha sido removido do disco
         pass
+
+
+def delete_old_avatar(profile) -> None:
+    """Remove fisicamente o avatar anterior do storage."""
+    delete_old_profile_image(profile, "avatar")
+
+
+def delete_old_banner(profile) -> None:
+    """Remove fisicamente o banner anterior do storage."""
+    delete_old_profile_image(profile, "banner")

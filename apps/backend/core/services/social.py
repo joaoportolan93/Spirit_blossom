@@ -498,3 +498,97 @@ def suggest_users_to_follow(viewer, limit: int = 5) -> list[dict]:
             )
 
     return results
+
+
+def list_profile_connections(
+    *,
+    viewer,
+    target_user,
+    kind: str,
+    cursor: Optional[str] = None,
+    limit: int = 20,
+) -> tuple[list[dict], Optional[str]]:
+    """
+    Lista seguidores (`followers`) ou seguidos (`following`) ativos de `target_user`.
+    Respeita bloqueio bilateral contra o `viewer`, contas ativas e retorna o status
+    de follow do `viewer` para cada usuário sem N+1.
+    """
+    if kind not in {"followers", "following"}:
+        raise ValueError("Tipo de conexão inválido.")
+
+    clamped_limit = max(1, min(limit, 50))
+    blocked_out_ids = Block.objects.filter(blocker=viewer).values("blocked_id")
+    blocked_in_ids = Block.objects.filter(blocked=viewer).values("blocker_id")
+
+    if kind == "followers":
+        related_field = "follower"
+        qs = (
+            Follow.objects.filter(
+                followed=target_user,
+                status=Follow.Status.ACTIVE,
+                follower__is_active=True,
+                follower__status=get_user_model().Status.ACTIVE,
+            )
+            .exclude(follower_id__in=blocked_out_ids)
+            .exclude(follower_id__in=blocked_in_ids)
+            .select_related("follower", "follower__profile")
+        )
+    else:
+        related_field = "followed"
+        qs = (
+            Follow.objects.filter(
+                follower=target_user,
+                status=Follow.Status.ACTIVE,
+                followed__is_active=True,
+                followed__status=get_user_model().Status.ACTIVE,
+            )
+            .exclude(followed_id__in=blocked_out_ids)
+            .exclude(followed_id__in=blocked_in_ids)
+            .select_related("followed", "followed__profile")
+        )
+
+    qs = qs.order_by("-id")
+    if cursor is not None:
+        try:
+            cursor_id = int(cursor)
+        except (ValueError, TypeError):
+            raise ValueError("Cursor inválido.")
+        qs = qs.filter(id__lt=cursor_id)
+
+    rows = list(qs[:clamped_limit])
+    if not rows:
+        return [], None
+
+    users = [getattr(row, related_field) for row in rows]
+    user_ids = [u.id for u in users]
+    viewer_follows = {
+        f.followed_id: f.status
+        for f in Follow.objects.filter(follower=viewer, followed_id__in=user_ids)
+    }
+
+    items: list[dict] = []
+    for u in users:
+        profile = getattr(u, "profile", None)
+        follow_status = viewer_follows.get(u.id)
+        is_private = getattr(profile, "is_private", False) if profile else False
+        bio = (
+            ""
+            if is_private and u.id != viewer.id
+            else (getattr(profile, "bio", "") if profile else "")
+        )
+        items.append(
+            {
+                "id": str(u.id),
+                "username": u.username,
+                "display_name": getattr(profile, "display_name", "") if profile else "",
+                "bio": bio,
+                "avatar": profile.avatar.url if profile and profile.avatar else None,
+                "is_private": is_private,
+                "is_following": follow_status == Follow.Status.ACTIVE,
+                "follow_status": follow_status,
+                "is_self": u.id == viewer.id,
+            }
+        )
+
+    next_cursor = str(rows[-1].id) if len(rows) == clamped_limit else None
+    return items, next_cursor

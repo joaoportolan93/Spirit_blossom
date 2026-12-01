@@ -401,7 +401,7 @@ describe("Onda 7b — Autocomplete, Filtro por Hashtag e Páginas Legais", () =>
     await waitFor(() => {
       expect(screen.getByTestId("terms-page")).toBeInTheDocument();
     });
-    expect(container.querySelector(".pl-60")).toBeNull();
+    expect(container.querySelector('[class*="pl-60"]')).toBeNull();
     unmount();
 
     window.history.pushState({}, "", "/");
@@ -417,7 +417,7 @@ describe("Onda 7b — Autocomplete, Filtro por Hashtag e Páginas Legais", () =>
 
     const authRender = render(<App />);
     await waitFor(() => {
-      expect(authRender.container.querySelector(".pl-60")).not.toBeNull();
+      expect(authRender.container.querySelector('[class*="md:pl-60"]')).not.toBeNull();
     });
     authRender.unmount();
   });

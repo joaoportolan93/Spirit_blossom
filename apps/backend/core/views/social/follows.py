@@ -13,11 +13,12 @@ from core.services.social import (
     accept_follow_request,
     follow_user,
     list_follow_requests,
+    list_profile_connections,
     reject_follow_request,
     suggest_users_to_follow,
     unfollow_user,
 )
-from core.utils.visibility import is_user_blocked
+from core.utils.visibility import can_view_profile, is_user_blocked
 
 User = get_user_model()
 
@@ -157,3 +158,55 @@ class FollowSuggestionsView(APIView):
 
         results = suggest_users_to_follow(request.user, limit=limit)
         return Response({"results": results}, status=status.HTTP_200_OK)
+
+
+class _BaseProfileConnectionsView(APIView):
+    """Base compartilhada para listagem de seguidores/seguidos de um perfil."""
+
+    permission_classes = [IsAuthenticated]
+    connection_kind = "followers"
+
+    def get(self, request, username):
+        target = get_user_by_username_or_404(username)
+        if is_user_blocked(request.user, target) or not getattr(target, "is_valid_for_auth", True):
+            raise Http404()
+
+        if not can_view_profile(request.user, target):
+            return Response(
+                {"detail": "Perfil privado."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        cursor = request.query_params.get("cursor")
+        try:
+            limit = max(1, min(int(request.query_params.get("limit", 20)), 50))
+        except (ValueError, TypeError):
+            limit = 20
+
+        try:
+            results, next_cursor = list_profile_connections(
+                viewer=request.user,
+                target_user=target,
+                kind=self.connection_kind,
+                cursor=cursor,
+                limit=limit,
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            {"results": results, "next_cursor": next_cursor},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ProfileFollowersView(_BaseProfileConnectionsView):
+    """GET /api/social/profile/<username>/followers/"""
+
+    connection_kind = "followers"
+
+
+class ProfileFollowingView(_BaseProfileConnectionsView):
+    """GET /api/social/profile/<username>/following/"""
+
+    connection_kind = "following"

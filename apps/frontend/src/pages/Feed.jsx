@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { FeedTabs } from "../components/FeedTabs";
 import { PostComposer } from "../components/PostComposer";
 import { PostCard } from "../components/PostCard";
-import { UserMiniCard } from "../components/UserMiniCard";
+import { TrendingTopicsCard } from "../components/TrendingTopicsCard";
 import { FollowSuggestions } from "../components/FollowSuggestions";
 import { AuthContext } from "../hooks/useAuth";
 import { APP_NAME } from "../config/brand";
@@ -13,16 +13,16 @@ import {
   PenSquare,
 } from "lucide-react";
 
-/** Sidebar direita minimalista: card do usuário autenticado + sugestões + footer */
+/** Sidebar direita minimalista: hashtags em alta + sugestões + footer (sticky no scroll) */
 function RightSidebar({ isAuthenticated }) {
   const { t } = useTranslation();
 
   return (
     <aside
-      className="w-72 shrink-0 py-6 pr-4 space-y-5 hidden xl:block"
-      aria-label="Informações do usuário"
+      className="w-72 shrink-0 py-6 pr-4 space-y-5 hidden xl:block xl:sticky xl:top-6 self-start"
+      aria-label={t("explore.trending_tags")}
     >
-      <UserMiniCard />
+      {isAuthenticated && <TrendingTopicsCard limit={6} />}
       {isAuthenticated && <FollowSuggestions limit={5} />}
       <p className="text-[11px] text-zinc-500 px-1 leading-relaxed">
         <Link to="/privacy" className="hover:text-zinc-300 hover:underline transition">

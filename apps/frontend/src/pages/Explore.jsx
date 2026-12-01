@@ -144,11 +144,10 @@ export function Explore() {
                   key={tag.name}
                   to={`/explore?hashtag=${encodeURIComponent(tag.name)}`}
                   data-testid={`trending-tag-${tag.name}`}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition ${
-                    isSelected
-                      ? "bg-pink-600 text-white border-pink-500"
-                      : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-pink-500/50 hover:text-pink-400"
-                  }`}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border transition ${isSelected
+                    ? "bg-pink-600 text-white border-pink-500"
+                    : "bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-pink-500/50 hover:text-pink-400"
+                    }`}
                 >
                   <span>#{tag.name}</span>
                   <span className="text-[10px] opacity-70">{tag.posts_count}</span>
@@ -190,7 +189,7 @@ export function Explore() {
       </div>
 
       {isAuthenticated && (
-        <aside className="w-72 shrink-0 hidden xl:block space-y-4">
+        <aside className="w-72 shrink-0 hidden xl:block xl:sticky xl:top-6 self-start space-y-4">
           <FollowSuggestions limit={5} />
         </aside>
       )}

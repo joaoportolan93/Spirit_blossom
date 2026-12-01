@@ -91,7 +91,7 @@ describe("SettingsNotifications — Preferências e Push", () => {
     expect(screen.queryByTestId("enable-push-btn")).toBeNull();
   });
 
-  it("exibe botão de ativar push e chama requestAndRegister quando flag ativa", async () => {
+  it("exibe botão de ativar push após alternar toggle quando push não está ativo", async () => {
     const { useFeatureFlags } = await import("../hooks/useFeatureFlags");
     const { usePushNotifications } = await import("../hooks/usePushNotifications");
     const mockRequest = vi.fn();
@@ -112,15 +112,19 @@ describe("SettingsNotifications — Preferências e Push", () => {
     });
 
     renderSettings();
+    await waitFor(() => screen.getByTestId("notify-likes-toggle"));
+    expect(screen.queryByTestId("enable-push-btn")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("notify-likes-toggle"));
+
     await waitFor(() => screen.getByTestId("enable-push-btn"));
     fireEvent.click(screen.getByTestId("enable-push-btn"));
     expect(mockRequest).toHaveBeenCalled();
   });
 
-  it("exibe botão de desativar push e chama unregister quando já registrado", async () => {
+  it("não exibe banner de push quando usuário já está registrado", async () => {
     const { useFeatureFlags } = await import("../hooks/useFeatureFlags");
     const { usePushNotifications } = await import("../hooks/usePushNotifications");
-    const mockUnregister = vi.fn();
 
     useFeatureFlags.mockReturnValue({
       flags: { push_notifications: true },
@@ -134,16 +138,18 @@ describe("SettingsNotifications — Preferências e Push", () => {
       loading: false,
       error: null,
       requestAndRegister: vi.fn(),
-      unregister: mockUnregister,
+      unregister: vi.fn(),
     });
 
     renderSettings();
-    await waitFor(() => screen.getByTestId("disable-push-btn"));
-    fireEvent.click(screen.getByTestId("disable-push-btn"));
-    expect(mockUnregister).toHaveBeenCalled();
+    await waitFor(() => screen.getByTestId("notify-likes-toggle"));
+    fireEvent.click(screen.getByTestId("notify-likes-toggle"));
+
+    await waitFor(() => screen.getByTestId("notifications-success"));
+    expect(screen.queryByTestId("push-contextual-banner")).toBeNull();
   });
 
-  it("exibe aviso de bloqueio quando permission é denied", async () => {
+  it("exibe aviso de bloqueio após clicar em toggle quando permission é denied", async () => {
     const { useFeatureFlags } = await import("../hooks/useFeatureFlags");
     const { usePushNotifications } = await import("../hooks/usePushNotifications");
 
@@ -163,8 +169,12 @@ describe("SettingsNotifications — Preferências e Push", () => {
     });
 
     renderSettings();
+    await waitFor(() => screen.getByTestId("notify-likes-toggle"));
+    fireEvent.click(screen.getByTestId("notify-likes-toggle"));
+
     await waitFor(() => {
-      expect(screen.getByText(/Bloqueado/i)).toBeInTheDocument();
+      expect(screen.getByTestId("push-contextual-banner")).toBeInTheDocument();
+      expect(screen.getByText(/permita o acesso nas configurações do navegador/i)).toBeInTheDocument();
     });
   });
 
@@ -181,7 +191,7 @@ describe("SettingsNotifications — Preferências e Push", () => {
     });
   });
 
-  it("exibe badge de navegador não suportado quando isSupported é false e flag ativa", async () => {
+  it("não exibe banner push quando navegador não suporta notificações", async () => {
     const { useFeatureFlags } = await import("../hooks/useFeatureFlags");
     const { usePushNotifications } = await import("../hooks/usePushNotifications");
     const { getUserSettings } = await import("../services/api");
@@ -203,8 +213,8 @@ describe("SettingsNotifications — Preferências e Push", () => {
     });
 
     renderSettings();
-    await waitFor(() => {
-      expect(screen.getByText(/Não suportado/i)).toBeInTheDocument();
-    });
+    await waitFor(() => screen.getByTestId("notify-likes-toggle"));
+    fireEvent.click(screen.getByTestId("notify-likes-toggle"));
+    expect(screen.queryByTestId("push-contextual-banner")).toBeNull();
   });
 });

@@ -13,8 +13,10 @@ from .follows import (
     FollowRequestRejectView,
     FollowSuggestionsView,
     FollowView,
+    ProfileFollowersView,
+    ProfileFollowingView,
 )
-from .profiles import ProfileDetailView, ProfileLikesView
+from .profiles import ProfileDetailView, ProfileLikesView, ProfileMediaView
 from .relationships import (
     BlockedUsersListView,
     BlockView,
@@ -36,5 +38,8 @@ __all__ = [
     "MuteView",
     "MutedUsersListView",
     "ProfileDetailView",
+    "ProfileFollowersView",
+    "ProfileFollowingView",
     "ProfileLikesView",
+    "ProfileMediaView",
 ]
