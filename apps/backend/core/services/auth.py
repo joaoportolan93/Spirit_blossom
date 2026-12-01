@@ -757,11 +757,12 @@ def delete_account(*, user, raw_refresh_token: Optional[str] = None) -> None:
     profile = getattr(user, "profile", None)
     if profile:
         try:
-            from core.utils.image_security import delete_old_avatar
+            from core.utils.image_security import delete_old_avatar, delete_old_banner
 
             delete_old_avatar(profile)
+            delete_old_banner(profile)
         except Exception:
-            logger.warning("Falha ao excluir avatar do storage.", exc_info=True)
+            logger.warning("Falha ao excluir mídias de perfil do storage.", exc_info=True)
 
     try:
         from comments.models import Comment

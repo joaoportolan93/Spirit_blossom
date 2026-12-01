@@ -691,3 +691,97 @@ class TestProfilePrivacyToggle:
         s = UserSettingsUpdateSerializer(data={"is_private": True, "extra_field": "hack"})
         assert s.is_valid()
         assert set(s.validated_data.keys()) == {"is_private"}
+
+
+@pytest.mark.django_db
+class TestWave10ProfileEndpoints:
+    def test_profile_detail_exposes_banner_and_created_at_and_media_protected(self):
+        import io
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        from core.factories import PostFactory
+        from core.services.posts import can_view_media_path
+
+        owner = UserFactory(username="bannerowner")
+        visitor = UserFactory(username="bannervisitor")
+        blocked = UserFactory(username="bannerblocked")
+        BlockFactory(blocker=owner, blocked=blocked)
+
+        buf = io.BytesIO()
+        Image.new("RGB", (600, 200), (236, 72, 153)).save(buf, format="JPEG")
+        buf.seek(0)
+        owner.profile.banner.save(
+            "banner.jpg",
+            SimpleUploadedFile("banner.jpg", buf.getvalue(), content_type="image/jpeg"),
+            save=True,
+        )
+
+        # Post com e sem mídia
+        text_post = PostFactory(author=owner, content_text="Só texto")
+        media_post = PostFactory(
+            author=owner,
+            content_text="Com imagem",
+            image=SimpleUploadedFile("p.jpg", buf.getvalue(), content_type="image/jpeg"),
+        )
+
+        client_visitor = _client_for(visitor)
+        res = client_visitor.get(f"/api/social/profile/{owner.username}/")
+        assert res.status_code == status.HTTP_200_OK
+        data = res.json()
+        assert data["banner"] is not None
+        assert data["created_at"] is not None
+
+        res_media = client_visitor.get(f"/api/social/profile/{owner.username}/media/")
+        assert res_media.status_code == status.HTTP_200_OK
+        media_ids = [item["id"] for item in res_media.json()]
+        assert str(media_post.id) in media_ids
+        assert str(text_post.id) not in media_ids
+
+        # Proteção de mídia do banner
+        assert can_view_media_path(user=visitor, relative_path=owner.profile.banner.name) is True
+        assert can_view_media_path(user=blocked, relative_path=owner.profile.banner.name) is False
+
+        # Bloqueado recebe 404 na aba de mídia
+        res_blocked_media = _client_for(blocked).get(f"/api/social/profile/{owner.username}/media/")
+        assert res_blocked_media.status_code == status.HTTP_404_NOT_FOUND
+
+    def test_profile_followers_and_following_modal_endpoints(self):
+        viewer = UserFactory(username="modalviewer")
+        target = UserFactory(username="modaltarget")
+        f_public = UserFactory(username="followerpub")
+        f_blocked = UserFactory(username="followerblk")
+        followed_target = UserFactory(username="followedusr")
+
+        FollowFactory(follower=f_public, followed=target)
+        FollowFactory(follower=f_blocked, followed=target)
+        FollowFactory(follower=target, followed=followed_target)
+        FollowFactory(follower=viewer, followed=f_public)
+        BlockFactory(blocker=viewer, blocked=f_blocked)
+
+        client = _client_for(viewer)
+        res_followers = client.get(f"/api/social/profile/{target.username}/followers/")
+        assert res_followers.status_code == status.HTTP_200_OK
+        followers_data = res_followers.json()["results"]
+        usernames = [u["username"] for u in followers_data]
+        assert "followerpub" in usernames
+        assert "followerblk" not in usernames
+        pub_row = next(u for u in followers_data if u["username"] == "followerpub")
+        assert pub_row["is_following"] is True
+
+        res_following = client.get(f"/api/social/profile/{target.username}/following/")
+        assert res_following.status_code == status.HTTP_200_OK
+        following_usernames = [u["username"] for u in res_following.json()["results"]]
+        assert following_usernames == ["followedusr"]
+
+        # Conta privada bloqueia terceiros não seguidores com 403
+        target.profile.is_private = True
+        target.profile.save()
+        res_private = client.get(f"/api/social/profile/{target.username}/followers/")
+        assert res_private.status_code == status.HTTP_403_FORBIDDEN
+
+        # Aba de mídia de conta privada não seguida retorna []
+        res_private_media = client.get(f"/api/social/profile/{target.username}/media/")
+        assert res_private_media.status_code == status.HTTP_200_OK
+        assert res_private_media.json() == []

@@ -169,6 +169,11 @@ export function SettingsAccount() {
   const [avatarFile, setAvatarFile] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
+
+  const [bannerUrl, setBannerUrl] = useState(null);
+  const [bannerFile, setBannerFile] = useState(null);
+  const [bannerPreview, setBannerPreview] = useState(null);
+  const [removeBanner, setRemoveBanner] = useState(false);
   const [hasPassword, setHasPassword] = useState(true); // para OAuth
 
   const [loading, setLoading] = useState(true);
@@ -194,6 +199,7 @@ export function SettingsAccount() {
   const [deleteError, setDeleteError] = useState("");
 
   const fileInputRef = useRef(null);
+  const bannerInputRef = useRef(null);
 
   // ── Carregamento inicial ───────────────────────────────────────────────
   useEffect(() => {
@@ -207,6 +213,7 @@ export function SettingsAccount() {
           setDisplayName(data.display_name || user?.display_name || "");
           setBio(data.bio || "");
           setAvatarUrl(data.avatar || null);
+          setBannerUrl(data.banner || null);
         }
       } catch {
         if (isMounted) {
@@ -214,6 +221,7 @@ export function SettingsAccount() {
           setDisplayName(user?.display_name || "");
           setBio(user?.bio || "");
           setAvatarUrl(user?.avatar || null);
+          setBannerUrl(user?.banner || null);
         }
       } finally {
         if (isMounted) setLoading(false);
@@ -231,7 +239,7 @@ export function SettingsAccount() {
     };
   }, [user]);
 
-  // ── Avatar ─────────────────────────────────────────────────────────────
+  // ── Avatar e Banner ────────────────────────────────────────────────────
   const handleAvatarFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -249,6 +257,23 @@ export function SettingsAccount() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const handleBannerFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBannerFile(file);
+    setRemoveBanner(false);
+    setProfileError("");
+    setBannerPreview(URL.createObjectURL(file));
+  };
+
+  const handleRemoveBanner = () => {
+    setBannerFile(null);
+    setBannerPreview(null);
+    setBannerUrl(null);
+    setRemoveBanner(true);
+    if (bannerInputRef.current) bannerInputRef.current.value = "";
+  };
+
   // ── Salvar Perfil ──────────────────────────────────────────────────────
   const handleSaveProfile = async (e) => {
     e.preventDefault();
@@ -258,24 +283,28 @@ export function SettingsAccount() {
 
     try {
       let dataToSend;
-      if (avatarFile) {
+      if (avatarFile || bannerFile) {
         dataToSend = new FormData();
         dataToSend.append("username", username.trim());
         dataToSend.append("display_name", displayName.trim());
         dataToSend.append("bio", bio.trim());
-        dataToSend.append("avatar", avatarFile);
-      } else if (removeAvatar) {
-        dataToSend = {
-          username: username.trim(),
-          display_name: displayName.trim(),
-          bio: bio.trim(),
-          remove_avatar: true,
-        };
+        if (avatarFile) {
+          dataToSend.append("avatar", avatarFile);
+        } else if (removeAvatar) {
+          dataToSend.append("remove_avatar", "true");
+        }
+        if (bannerFile) {
+          dataToSend.append("banner", bannerFile);
+        } else if (removeBanner) {
+          dataToSend.append("remove_banner", "true");
+        }
       } else {
         dataToSend = {
           username: username.trim(),
           display_name: displayName.trim(),
           bio: bio.trim(),
+          ...(removeAvatar ? { remove_avatar: true } : {}),
+          ...(removeBanner ? { remove_banner: true } : {}),
         };
       }
 
@@ -287,6 +316,10 @@ export function SettingsAccount() {
       setAvatarFile(null);
       setAvatarPreview(null);
       setRemoveAvatar(false);
+      setBannerUrl(updated.banner || null);
+      setBannerFile(null);
+      setBannerPreview(null);
+      setRemoveBanner(false);
 
       if (setUser) {
         setUser((prev) => ({
@@ -295,6 +328,7 @@ export function SettingsAccount() {
           display_name: updated.display_name,
           bio: updated.bio,
           avatar: updated.avatar,
+          banner: updated.banner,
         }));
       }
 
@@ -304,6 +338,7 @@ export function SettingsAccount() {
         err.response?.data?.username?.[0] ||
         err.response?.data?.display_name?.[0] ||
         err.response?.data?.avatar?.[0] ||
+        err.response?.data?.banner?.[0] ||
         err.response?.data?.detail ||
         t("settings.profile_update_error");
       setProfileError(detail);
@@ -413,11 +448,12 @@ export function SettingsAccount() {
   }
 
   const currentDisplayAvatar = avatarPreview || avatarUrl;
+  const currentDisplayBanner = bannerPreview || bannerUrl;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* ── Seção 1: Dados do Perfil ───────────────────────────────────── */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6">
         <h2 className="text-lg font-semibold text-white mb-1">
           {t("settings.profile_info")}
         </h2>
@@ -426,6 +462,51 @@ export function SettingsAccount() {
         </p>
 
         <form onSubmit={handleSaveProfile} className="space-y-6">
+          {/* Banner / Capa */}
+          <div>
+            <label className="block text-xs font-medium text-zinc-300 mb-2">
+              {t("profile.banner")}
+            </label>
+            <div className="relative h-28 rounded-xl overflow-hidden border border-zinc-800 bg-gradient-to-r from-pink-600/35 via-fuchsia-900/30 to-zinc-900">
+              {currentDisplayBanner && (
+                <img
+                  src={currentDisplayBanner}
+                  alt={t("profile.banner")}
+                  className="w-full h-full object-cover"
+                  data-testid="banner-preview-img"
+                />
+              )}
+              <input
+                type="file"
+                ref={bannerInputRef}
+                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                onChange={handleBannerFileChange}
+                className="hidden"
+                data-testid="banner-upload-input"
+              />
+              <div className="absolute bottom-2 right-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="change-banner-btn"
+                  onClick={() => bannerInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950/85 text-zinc-100 border border-zinc-700 hover:bg-zinc-900 transition"
+                >
+                  {t("profile.change_banner")}
+                </button>
+                {currentDisplayBanner && (
+                  <button
+                    type="button"
+                    data-testid="remove-banner-btn"
+                    onClick={handleRemoveBanner}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/85 text-rose-200 border border-rose-800/60 hover:bg-rose-900 transition"
+                  >
+                    {t("profile.remove_banner")}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Avatar */}
           <div>
             <label className="block text-xs font-medium text-zinc-300 mb-2">

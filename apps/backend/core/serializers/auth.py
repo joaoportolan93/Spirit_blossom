@@ -254,6 +254,8 @@ class CurrentUserSerializer(serializers.ModelSerializer):
     display_name = serializers.SerializerMethodField()
     bio = serializers.SerializerMethodField()
     avatar = serializers.SerializerMethodField()
+    banner = serializers.SerializerMethodField()
+    created_at = serializers.SerializerMethodField()
     is_private = serializers.SerializerMethodField()
     show_likes_tab = serializers.SerializerMethodField()
     theme = serializers.SerializerMethodField()
@@ -273,6 +275,8 @@ class CurrentUserSerializer(serializers.ModelSerializer):
             "email",
             "bio",
             "avatar",
+            "banner",
+            "created_at",
             "is_private",
             "show_likes_tab",
             "theme",
@@ -297,6 +301,17 @@ class CurrentUserSerializer(serializers.ModelSerializer):
     def get_avatar(self, obj):
         p = getattr(obj, "profile", None)
         return p.avatar.url if p and p.avatar else None
+
+    def get_banner(self, obj):
+        p = getattr(obj, "profile", None)
+        return p.banner.url if p and p.banner else None
+
+    def get_created_at(self, obj):
+        p = getattr(obj, "profile", None)
+        dt = (p.created_at if p and getattr(p, "created_at", None) else None) or getattr(
+            obj, "date_joined", None
+        )
+        return dt.isoformat() if dt else None
 
     def get_is_private(self, obj):
         p = getattr(obj, "profile", None)
@@ -341,6 +356,7 @@ class UserSettingsSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source="user.username", read_only=True)
     email = serializers.EmailField(source="user.email", read_only=True)
     avatar = serializers.SerializerMethodField()
+    banner = serializers.SerializerMethodField()
 
     class Meta:
         model = UserProfile
@@ -350,6 +366,8 @@ class UserSettingsSerializer(serializers.ModelSerializer):
             "email",
             "bio",
             "avatar",
+            "banner",
+            "created_at",
             "is_private",
             "show_likes_tab",
             "notify_likes",
@@ -360,10 +378,13 @@ class UserSettingsSerializer(serializers.ModelSerializer):
             "language",
             "terms_accepted_at",
         )
-        read_only_fields = ("terms_accepted_at",)
+        read_only_fields = ("created_at", "terms_accepted_at")
 
     def get_avatar(self, obj):
         return obj.avatar.url if obj.avatar else None
+
+    def get_banner(self, obj):
+        return obj.banner.url if obj.banner else None
 
 
 class UserSettingsUpdateSerializer(serializers.Serializer):
@@ -374,6 +395,8 @@ class UserSettingsUpdateSerializer(serializers.Serializer):
     bio = serializers.CharField(max_length=160, required=False, allow_blank=True)
     avatar = serializers.FileField(required=False, allow_null=True)
     remove_avatar = serializers.BooleanField(required=False)
+    banner = serializers.FileField(required=False, allow_null=True)
+    remove_banner = serializers.BooleanField(required=False)
     is_private = serializers.BooleanField(required=False)
     show_likes_tab = serializers.BooleanField(required=False)
     notify_likes = serializers.BooleanField(required=False)
@@ -399,31 +422,41 @@ class UserSettingsUpdateSerializer(serializers.Serializer):
             data = data.copy()
         else:
             data = dict(data)
-        if "avatar" in data and data["avatar"] == "":
-            data["avatar"] = None
-            data["remove_avatar"] = True
+        for field_name, remove_flag in (("avatar", "remove_avatar"), ("banner", "remove_banner")):
+            if field_name in data and data[field_name] == "":
+                data[field_name] = None
+                data[remove_flag] = True
         return super().to_internal_value(data)
 
-    def validate_avatar(self, value):
+    def _validate_profile_image_field(self, value, sanitizer):
         if not value:
             return value
         from django.core.exceptions import ValidationError as DjangoValidationError
 
-        from core.utils.image_security import sanitize_avatar_image
-
         try:
-            return sanitize_avatar_image(value)
+            return sanitizer(value)
         except DjangoValidationError as exc:
             raise serializers.ValidationError(exc.messages)
 
+    def validate_avatar(self, value):
+        from core.utils.image_security import sanitize_avatar_image
+
+        return self._validate_profile_image_field(value, sanitize_avatar_image)
+
+    def validate_banner(self, value):
+        from core.utils.image_security import sanitize_banner_image
+
+        return self._validate_profile_image_field(value, sanitize_banner_image)
+
     def validate(self, attrs):
-        if self.initial_data.get("avatar") == "":
-            attrs["remove_avatar"] = True
+        for field_name, remove_flag in (("avatar", "remove_avatar"), ("banner", "remove_banner")):
+            if self.initial_data.get(field_name) == "":
+                attrs[remove_flag] = True
         return attrs
 
     def update(self, instance: UserProfile, validated_data):
         from core.services.social import update_user_privacy
-        from core.utils.image_security import delete_old_avatar
+        from core.utils.image_security import delete_old_profile_image
 
         user = instance.user
 
@@ -441,15 +474,16 @@ class UserSettingsUpdateSerializer(serializers.Serializer):
         if "bio" in validated_data:
             instance.bio = validated_data["bio"]
 
-        # 3. Atualiza avatar
-        if validated_data.get("remove_avatar") or (
-            "avatar" in validated_data and validated_data["avatar"] is None
-        ):
-            delete_old_avatar(instance)
-            instance.avatar = None
-        elif validated_data.get("avatar"):
-            delete_old_avatar(instance)
-            instance.avatar = validated_data["avatar"]
+        # 3. Atualiza avatar e banner
+        for field_name, remove_flag in (("avatar", "remove_avatar"), ("banner", "remove_banner")):
+            if validated_data.get(remove_flag) or (
+                field_name in validated_data and validated_data[field_name] is None
+            ):
+                delete_old_profile_image(instance, field_name)
+                setattr(instance, field_name, None)
+            elif validated_data.get(field_name):
+                delete_old_profile_image(instance, field_name)
+                setattr(instance, field_name, validated_data[field_name])
 
         # 4. Atualiza privacidade (deleta pending se pública)
         if "is_private" in validated_data:

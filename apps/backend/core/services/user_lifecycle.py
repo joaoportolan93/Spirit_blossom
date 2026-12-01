@@ -317,7 +317,7 @@ def permanently_delete_user(
         PushDevice,
     )
     from core.services.posts import delete_posts_for_user
-    from core.utils.image_security import delete_old_avatar
+    from core.utils.image_security import delete_old_avatar, delete_old_banner
 
     username_snapshot = user.username
     email_snapshot = user.email
@@ -349,8 +349,12 @@ def permanently_delete_user(
         if profile:
             try:
                 delete_old_avatar(profile)
+                delete_old_banner(profile)
             except Exception:
-                logger.warning("Falha ao remover avatar na exclusão definitiva.", exc_info=True)
+                logger.warning(
+                    "Falha ao remover mídias de perfil na exclusão definitiva.",
+                    exc_info=True,
+                )
 
         PostLike.objects.filter(user=user).delete()
         PostBookmark.objects.filter(user=user).delete()

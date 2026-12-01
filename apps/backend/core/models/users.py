@@ -130,6 +130,7 @@ class UserProfile(models.Model):
     )
     bio = models.CharField(max_length=160, blank=True, default="")
     avatar = models.ImageField(upload_to="avatars/", null=True, blank=True)
+    banner = models.ImageField(upload_to="banners/", null=True, blank=True)
     birth_date = models.DateField(
         null=True,
         blank=True,

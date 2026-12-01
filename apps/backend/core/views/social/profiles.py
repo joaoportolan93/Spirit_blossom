@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from core.models import PostLike
 from core.serializers.posts import PostSerializer
+from core.services.posts import list_profile_media_posts
 from core.utils.visibility import (
     can_view_likes_tab,
     can_view_profile,
@@ -44,6 +45,11 @@ class ProfileDetailView(APIView):
         relationship = get_relationship_status(source_user=request.user, target_user=target)
 
         avatar_url = profile.avatar.url if profile and profile.avatar else None
+        banner_url = profile.banner.url if profile and profile.banner else None
+        created_dt = (
+            profile.created_at if profile and getattr(profile, "created_at", None) else None
+        ) or getattr(target, "date_joined", None)
+        created_at = created_dt.isoformat() if created_dt else None
         show_likes_tab = getattr(profile, "show_likes_tab", True) if profile else True
         display_name = getattr(profile, "display_name", "") if profile else ""
 
@@ -55,6 +61,8 @@ class ProfileDetailView(APIView):
                     "display_name": display_name,
                     "bio": "",
                     "avatar": avatar_url,
+                    "banner": banner_url,
+                    "created_at": created_at,
                     "is_private": True,
                     "show_likes_tab": show_likes_tab,
                     "posts_count": 0,
@@ -82,6 +90,8 @@ class ProfileDetailView(APIView):
                 "display_name": display_name,
                 "bio": getattr(profile, "bio", "") if profile else "",
                 "avatar": avatar_url,
+                "banner": banner_url,
+                "created_at": created_at,
                 "is_private": is_private,
                 "show_likes_tab": show_likes_tab,
                 **counters,
@@ -90,6 +100,31 @@ class ProfileDetailView(APIView):
             },
             status=status.HTTP_200_OK,
         )
+
+
+class ProfileMediaView(APIView):
+    """
+    GET /api/social/profile/<username>/media/
+    Lista publicações com mídia (imagens, vídeos ou anexos) visíveis ao usuário.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, username):
+        target = User.objects.filter(username__iexact=username).select_related("profile").first()
+        if (
+            not target
+            or is_user_blocked(request.user, target)
+            or not getattr(target, "is_valid_for_auth", True)
+        ):
+            raise Http404()
+
+        if not can_view_profile(request.user, target):
+            return Response([], status=status.HTTP_200_OK)
+
+        posts_qs = list_profile_media_posts(viewer=request.user, target_user=target, limit=20)
+        posts_data = PostSerializer(posts_qs, many=True, context={"request": request}).data
+        return Response(posts_data, status=status.HTTP_200_OK)
 
 
 class ProfileLikesView(APIView):

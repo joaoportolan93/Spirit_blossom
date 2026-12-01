@@ -1,88 +1,137 @@
-import { useState, useEffect } from "react";
-import { useParams } from "react-router-dom";
+import { useState, useEffect, useCallback } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Flag } from "lucide-react";
-import { FollowButton } from "../components/FollowButton";
-import { PostCard } from "../components/PostCard";
-import { ReportModal } from "../components/ReportModal";
+import { Lock, Pencil } from "lucide-react";
+import {
+  api,
+  getBookmarkedPosts,
+  getProfileMedia,
+  unblockUser,
+} from "../services/api";
 import { useAuth } from "../hooks/useAuth";
-import { api, blockUser, unblockUser } from "../services/api";
+import { PostCard } from "../components/PostCard";
+import { FollowButton } from "../components/FollowButton";
+import { ReportModal } from "../components/ReportModal";
+import { ProfileStats } from "../components/profile/ProfileStats";
+import { ProfileStickyHeader } from "../components/profile/ProfileStickyHeader";
+import { FollowersModal } from "../components/profile/FollowersModal";
+import { EditProfileModal } from "../components/profile/EditProfileModal";
+
+function formatMemberSince(isoDate, locale) {
+  if (!isoDate) return null;
+  try {
+    const dt = new Date(isoDate);
+    if (Number.isNaN(dt.getTime())) return null;
+    return new Intl.DateTimeFormat(locale || "pt-BR", {
+      month: "short",
+      year: "numeric",
+    }).format(dt);
+  } catch {
+    return null;
+  }
+}
 
 export function Profile() {
-  const { t } = useTranslation();
-  const { username: routeUsername } = useParams();
-  const { user } = useAuth();
+  const { username } = useParams();
+  const { user, loading: authLoading } = useAuth();
+  const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
 
-  const currentUsername = routeUsername || user?.username || "usuario";
-  const isOwnProfile = !routeUsername || routeUsername === user?.username;
+  const targetUsername = username || user?.username;
+  const isOwnProfile = Boolean(
+    user?.username &&
+      targetUsername &&
+      user.username.toLowerCase() === targetUsername.toLowerCase()
+  );
 
+  const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [mediaPosts, setMediaPosts] = useState([]);
+  const [savedPosts, setSavedPosts] = useState([]);
   const [likedPosts, setLikedPosts] = useState([]);
+
   const [activeTab, setActiveTab] = useState("posts");
-  const [likesLoading, setLikesLoading] = useState(false);
-  const [showLikesTab, setShowLikesTab] = useState(true);
-  const [stats, setStats] = useState({
-    posts_count: null,
-    followers_count: 0,
-    following_count: 0,
-    is_following: false,
-  });
-  const [isMuting, setIsMuting] = useState(false);
-  const [muteLoading, setMuteLoading] = useState(false);
-  const [isBlocked, setIsBlocked] = useState(false);
-  const [blockLoading, setBlockLoading] = useState(false);
-  const [toast, setToast] = useState(null);
-  const [isPrivate, setIsPrivate] = useState(false);
-  const [profileData, setProfileData] = useState(null);
-  const [reportOpen, setReportOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [savedLoading, setSavedLoading] = useState(false);
+  const [likesLoading, setLikesLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  const [actionLoading, setActionLoading] = useState(false);
+  const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [followersModalTab, setFollowersModalTab] = useState(null); // "followers" | "following" | null
+  const [toast, setToast] = useState(null); // { message, type: "block"|"mute", undo }
+  const [showStickyHeader, setShowStickyHeader] = useState(false);
+
+  const fetchProfileData = useCallback(async () => {
+    if (!targetUsername) return;
+    setLoading(true);
+    setError(null);
+    setActiveTab("posts");
+    setMediaPosts([]);
+    setSavedPosts([]);
+    setLikedPosts([]);
+
+    try {
+      const profileRes = await api.get(`/api/social/profile/${targetUsername}/`);
+      const data = profileRes.data;
+      setProfile(data);
+      setPosts(Array.isArray(data.posts) ? data.posts : []);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setError("Perfil não encontrado.");
+      } else {
+        setError(t("errors.generic"));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [targetUsername, t]);
 
   useEffect(() => {
-    let isMounted = true;
-
-    async function loadData() {
-      setLoading(true);
-      try {
-        const profileRes = await api.get(`/api/social/profile/${currentUsername}/`);
-        if (isMounted) {
-          const pData = profileRes.data || {};
-          const userPosts = Array.isArray(pData.posts) ? pData.posts : [];
-          setPosts(userPosts);
-          setProfileData(pData);
-          setStats({
-            posts_count:
-              typeof pData.posts_count === "number" ? pData.posts_count : null,
-            followers_count: pData.followers_count ?? 0,
-            following_count: pData.following_count ?? 0,
-            is_following: Boolean(pData.is_following),
-          });
-          setIsMuting(Boolean(pData.is_muting));
-          setIsPrivate(Boolean(pData.is_private));
-          setShowLikesTab(pData.show_likes_tab !== false);
-        }
-      } catch {
-        if (isMounted) {
-          setPosts([]);
-        }
-      } finally {
-        if (isMounted) setLoading(false);
-      }
+    if (!authLoading) {
+      fetchProfileData();
     }
+  }, [authLoading, fetchProfileData]);
 
-    loadData();
-    return () => {
-      isMounted = false;
+  useEffect(() => {
+    const onScroll = () => {
+      setShowStickyHeader(window.scrollY > 220);
     };
-  }, [currentUsername]);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
-  const handleSelectTab = async (tab) => {
+  const handleTabChange = async (tab) => {
     setActiveTab(tab);
-    if (tab === "likes" && likedPosts.length === 0) {
+    if (!targetUsername) return;
+
+    if (tab === "media" && mediaPosts.length === 0) {
+      setMediaLoading(true);
+      try {
+        const res = await getProfileMedia(targetUsername);
+        setMediaPosts(Array.isArray(res) ? res : []);
+      } catch {
+        setMediaPosts([]);
+      } finally {
+        setMediaLoading(false);
+      }
+    } else if (tab === "saved" && isOwnProfile && savedPosts.length === 0) {
+      setSavedLoading(true);
+      try {
+        const res = await getBookmarkedPosts();
+        setSavedPosts(Array.isArray(res) ? res : []);
+      } catch {
+        setSavedPosts([]);
+      } finally {
+        setSavedLoading(false);
+      }
+    } else if (tab === "likes" && likedPosts.length === 0) {
       setLikesLoading(true);
       try {
-        const res = await api.get(`/api/social/profile/${currentUsername}/likes/`);
-        const data = res.data;
-        setLikedPosts(Array.isArray(data) ? data : data.results ?? []);
+        const res = await api.get(`/api/social/profile/${targetUsername}/likes/`);
+        setLikedPosts(Array.isArray(res.data) ? res.data : []);
       } catch {
         setLikedPosts([]);
       } finally {
@@ -92,290 +141,444 @@ export function Profile() {
   };
 
   const handleFollowToggle = (nowFollowing) => {
-    setStats((prev) => ({
-      ...prev,
-      is_following: nowFollowing,
-      followers_count: nowFollowing
-        ? prev.followers_count + 1
-        : Math.max(0, prev.followers_count - 1),
-    }));
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            is_following: nowFollowing,
+            followers_count: nowFollowing
+              ? (prev.followers_count || 0) + 1
+              : Math.max(0, (prev.followers_count || 0) - 1),
+          }
+        : prev
+    );
+  };
+
+  const handleBlockClick = async () => {
+    const uname = profile.username || targetUsername;
+    const confirmed = window.confirm(
+      t(
+        "profile.confirm_block_desc",
+        `Bloquear @${uname}? Eles não poderão ver suas publicações ou perfil.`
+      )
+    );
+    if (!confirmed) return;
+
+    setActionLoading(true);
+    try {
+      await api.post(`/api/social/block/${uname}/`);
+      setToast({
+        message: t("profile.user_blocked_toast", `@${uname} foi bloqueado.`, {
+          username: uname,
+        }),
+        type: "block",
+        undo: async () => {
+          await unblockUser(uname);
+          fetchProfileData();
+          setToast(null);
+        },
+      });
+      setProfile((prev) => ({ ...prev, is_blocked: true }));
+    } catch {
+      // ignora
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   const handleMuteToggle = async () => {
-    if (muteLoading) return;
-    setMuteLoading(true);
-    const prevMuting = isMuting;
-    setIsMuting(!prevMuting);
+    const uname = profile.username || targetUsername;
+    const currentlyMuting = Boolean(profile.is_muting);
+    const nextState = !currentlyMuting;
 
+    setProfile((prev) => (prev ? { ...prev, is_muting: nextState } : prev));
     try {
-      if (prevMuting) {
-        await api.delete(`/api/social/mute/${currentUsername}/`);
+      if (currentlyMuting) {
+        await api.delete(`/api/social/mute/${uname}/`);
       } else {
-        await api.post(`/api/social/mute/${currentUsername}/`);
+        await api.post(`/api/social/mute/${uname}/`);
       }
     } catch {
-      setIsMuting(prevMuting);
-    } finally {
-      setMuteLoading(false);
+      setProfile((prev) => (prev ? { ...prev, is_muting: currentlyMuting } : prev));
     }
   };
 
-  const handleBlockToggle = async () => {
-    if (blockLoading) return;
-
-    if (
-      !isBlocked &&
-      !window.confirm(
-        t(
-          "profile.confirm_block_desc",
-          "Eles não poderão ver suas publicações ou perfil, nem interagir com você. Esta ação pode ser desfeita a qualquer momento."
-        )
-      )
-    ) {
-      return;
-    }
-
-    setBlockLoading(true);
-    const prevBlocked = isBlocked;
-    try {
-      if (prevBlocked) {
-        await unblockUser(currentUsername);
-        setIsBlocked(false);
-        setToast(null);
-      } else {
-        await blockUser(currentUsername);
-        setIsBlocked(true);
-        setToast({
-          message: t("profile.user_blocked_toast", `@${currentUsername} foi bloqueado.`, {
-            username: currentUsername,
-          }),
-        });
-      }
-    } catch {
-      setIsBlocked(prevBlocked);
-    } finally {
-      setBlockLoading(false);
-    }
+  const handleProfileUpdated = (updated) => {
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            username: updated.username,
+            display_name: updated.display_name,
+            bio: updated.bio,
+            avatar: updated.avatar,
+            banner: updated.banner,
+          }
+        : prev
+    );
   };
 
-  const handleUndoBlock = async () => {
-    setBlockLoading(true);
-    try {
-      await unblockUser(currentUsername);
-      setIsBlocked(false);
-      setToast(null);
-    } catch (err) {
-      console.error("Erro ao desfazer bloqueio:", err);
-    } finally {
-      setBlockLoading(false);
-    }
-  };
+  if (authLoading || loading) {
+    return (
+      <div className="max-w-2xl mx-auto py-8 px-4 space-y-4">
+        <div className="animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900 overflow-hidden">
+          <div className="h-36 sm:h-44 bg-zinc-800/80" />
+          <div className="px-6 pb-6">
+            <div className="w-24 h-24 rounded-full bg-zinc-800 border-4 border-zinc-900 -mt-12" />
+            <div className="mt-4 space-y-2">
+              <div className="h-5 bg-zinc-800 rounded w-1/3" />
+              <div className="h-3 bg-zinc-800 rounded w-1/4" />
+              <div className="h-3 bg-zinc-800 rounded w-2/3 mt-3" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-  // Visibilidade da aba de curtidas
-  const canSeeLikesTab = isOwnProfile || showLikesTab;
-
-  return (
-    <div className="max-w-2xl mx-auto py-8 px-4">
-      {toast && (
-        <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800/60 rounded-xl flex items-center justify-between text-sm text-rose-200">
-          <span>{toast.message}</span>
+  if (error) {
+    return (
+      <div className="max-w-2xl mx-auto py-12 px-4 text-center">
+        <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8">
+          <p className="text-zinc-300 font-medium mb-4">{error}</p>
           <button
             type="button"
-            onClick={handleUndoBlock}
-            className="text-xs font-semibold text-rose-300 hover:text-white underline ml-3"
-            data-testid="undo-block-btn"
+            onClick={() => navigate("/")}
+            className="text-sm text-pink-400 hover:text-pink-300 font-medium transition"
           >
-            {t("settings.undo", "Desfazer")}
+            Voltar ao início
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!profile) return null;
+
+  const resolvedUsername = profile.username || targetUsername || "";
+  const isLocked = profile.is_private && !profile.is_following && !isOwnProfile;
+  const showLikesTab = isOwnProfile || profile.show_likes_tab !== false;
+  const displayName = profile.display_name || resolvedUsername;
+  const avatarInitial = ((displayName || "U")[0]).toUpperCase();
+  const memberSince = formatMemberSince(profile.created_at, i18n.language);
+
+  const visibleTabs = [
+    { key: "posts", label: t("profile.tab_posts", "Publicações"), testId: "tab-posts" },
+    { key: "media", label: t("profile.tab_media", "Mídia"), testId: "tab-media" },
+    ...(isOwnProfile
+      ? [{ key: "saved", label: t("profile.tab_saved", "Salvos"), testId: "tab-saved" }]
+      : []),
+    ...(showLikesTab
+      ? [
+          {
+            key: "likes",
+            label: t("profile.tab_likes", "Curtidas"),
+            testId: "tab-likes",
+            privateBadge: isOwnProfile && profile.show_likes_tab === false,
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <div className="max-w-4xl mx-auto pb-12 sm:py-6 sm:px-6 space-y-5">
+      <ProfileStickyHeader
+        visible={showStickyHeader}
+        profile={profile}
+        isOwnProfile={isOwnProfile}
+        onEditClick={() => setEditModalOpen(true)}
+        onFollowToggle={handleFollowToggle}
+      />
+
+      {/* Toast com Desfazer após bloqueio ou silenciamento */}
+      {toast && (
+        <div className="mx-4 sm:mx-0 mt-4 sm:mt-0 p-3.5 bg-zinc-900 border border-zinc-700 rounded-xl flex items-center justify-between text-sm text-zinc-200 shadow-lg">
+          <span>{toast.message}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={toast.undo}
+              data-testid={`undo-${toast.type}-btn`}
+              className="text-xs font-semibold text-pink-400 hover:text-pink-300 underline ml-4"
+            >
+              {t("settings.undo", "Desfazer")}
+            </button>
+          )}
         </div>
       )}
 
-      {/* Header do perfil */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 mb-8">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full overflow-hidden bg-zinc-800 border border-zinc-700 flex items-center justify-center font-bold text-xl text-zinc-200 shrink-0">
-              {profileData?.avatar ? (
+      {/* Card Hero — Direção A ("Lumen Adaptada") */}
+      <section className="sm:rounded-2xl border-b sm:border border-zinc-800 bg-zinc-900 overflow-hidden shadow-xl">
+        {/* Banner */}
+        <div className="relative h-36 sm:h-48 bg-gradient-to-br from-pink-600/40 via-fuchsia-900/35 to-zinc-950 overflow-hidden">
+          {profile.banner && (
+            <img
+              src={profile.banner}
+              alt={displayName}
+              data-testid="profile-banner-img"
+              className="w-full h-full object-cover"
+            />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-zinc-900/50 via-transparent to-transparent pointer-events-none" />
+        </div>
+
+        {/* Corpo Hero */}
+        <div className="px-4 sm:px-6 pb-6">
+          {/* Linha Avatar Sobreposto + Ações */}
+          <div className="flex items-end justify-between gap-3 -mt-12 sm:-mt-14 mb-4 relative z-10">
+            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden bg-zinc-800 border-4 border-zinc-900 ring-2 ring-pink-500/40 flex items-center justify-center text-3xl font-bold text-zinc-200 shrink-0 shadow-lg">
+              {profile.avatar ? (
                 <img
-                  src={profileData.avatar}
-                  alt={profileData.display_name || currentUsername}
+                  src={profile.avatar}
+                  alt={displayName}
                   className="w-full h-full object-cover"
                   data-testid="profile-avatar-img"
                 />
               ) : (
-                <span>{((profileData?.display_name || currentUsername)[0] || "U").toUpperCase()}</span>
+                <span>{avatarInitial}</span>
               )}
             </div>
-            <div>
-              {profileData?.display_name ? (
-                <>
-                  <h1 className="text-xl font-bold text-white">{profileData.display_name}</h1>
-                  <p className="text-xs text-zinc-400">@{currentUsername}</p>
-                </>
-              ) : (
-                <h1 className="text-xl font-bold text-white">@{currentUsername}</h1>
-              )}
-              {profileData?.bio && (
-                <p className="text-xs text-zinc-300 mt-2 whitespace-pre-wrap">{profileData.bio}</p>
-              )}
-            </div>
-          </div>
 
-          {!isOwnProfile && (
-            <div className="flex items-center gap-2">
-              <FollowButton
-                key={`${currentUsername}-${stats.is_following}`}
-                username={currentUsername}
-                isFollowing={stats.is_following}
-                onToggle={handleFollowToggle}
-              />
-              <button
-                type="button"
-                data-testid="mute-button"
-                onClick={handleMuteToggle}
-                disabled={muteLoading}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                  isMuting
-                    ? "bg-amber-950/40 text-amber-400 border border-amber-800/60 hover:bg-amber-900/40"
-                    : "bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 hover:text-white"
-                }`}
-              >
-                {isMuting ? t("profile.unmute") : t("profile.mute")}
-              </button>
-              <button
-                type="button"
-                data-testid="block-button"
-                onClick={handleBlockToggle}
-                disabled={blockLoading}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
-                  isBlocked
-                    ? "bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700"
-                    : "bg-rose-950/40 text-rose-400 border border-rose-800/60 hover:bg-rose-900/40"
-                }`}
-              >
-                {isBlocked ? t("profile.unblock", "Desbloquear") : t("profile.block", "Bloquear")}
-              </button>
-              {profileData?.id && (
+            <div className="flex items-center gap-2 flex-wrap justify-end pb-1">
+              {isOwnProfile ? (
                 <button
                   type="button"
-                  data-testid="report-user-btn"
-                  onClick={() => setReportOpen(true)}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-800 text-zinc-300 border border-zinc-700 hover:bg-zinc-700 hover:text-amber-400 transition inline-flex items-center gap-1"
-                  title={t("report.action", "Denunciar")}
+                  data-testid="edit-profile-btn"
+                  onClick={() => setEditModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition shadow-sm"
                 >
-                  <Flag size={13} />
-                  <span>{t("report.action", "Denunciar")}</span>
+                  <Pencil size={13} />
+                  {t("profile.edit_profile")}
                 </button>
+              ) : (
+                <>
+                  <FollowButton
+                    username={resolvedUsername}
+                    isFollowing={profile.is_following}
+                    followStatus={profile.follow_status}
+                    onToggle={handleFollowToggle}
+                  />
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={handleMuteToggle}
+                    data-testid="mute-button"
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition ${
+                      profile.is_muting
+                        ? "border-amber-500/60 text-amber-300 bg-amber-950/30"
+                        : "border-zinc-700 text-zinc-300 hover:border-amber-500 hover:text-amber-400"
+                    }`}
+                  >
+                    {profile.is_muting
+                      ? t("profile.unmute", "Desilenciar")
+                      : t("profile.mute", "Silenciar")}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={handleBlockClick}
+                    data-testid="block-button"
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold border border-zinc-700 text-zinc-300 hover:border-rose-600 hover:text-rose-400 transition"
+                  >
+                    {t("profile.block", "Bloquear")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportModalOpen(true)}
+                    data-testid="report-user-btn"
+                    title={t("report.report_user", "Denunciar usuário")}
+                    className="px-3 py-1.5 rounded-full text-xs font-semibold border border-zinc-700 text-zinc-400 hover:border-rose-500 hover:text-rose-400 transition"
+                  >
+                    🚩
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Nome, @username, Membro desde e Bio */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                {displayName}
+              </h1>
+              {isOwnProfile && profile.is_private && (
+                <span
+                  data-testid="private-account-badge"
+                  title={t("profile.private_account")}
+                  className="inline-flex items-center text-amber-400"
+                >
+                  <Lock size={15} aria-hidden="true" />
+                  <span className="sr-only">{t("profile.private_account")}</span>
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap text-xs sm:text-sm text-zinc-400">
+              <span>@{resolvedUsername}</span>
+              {memberSince && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("profile.member_since", { date: memberSince })}</span>
+                </>
+              )}
+            </div>
+
+            {profile.bio && (
+              <p className="text-sm text-zinc-200 whitespace-pre-wrap leading-relaxed pt-2">
+                {profile.bio}
+              </p>
+            )}
+          </div>
+
+          {/* Contadores clicáveis */}
+          <div className="mt-4">
+            <ProfileStats
+              postsCount={profile.posts_count ?? 0}
+              followersCount={profile.followers_count ?? 0}
+              followingCount={profile.following_count ?? 0}
+              canOpenConnections={!isLocked}
+              onOpenFollowers={() => setFollowersModalTab("followers")}
+              onOpenFollowing={() => setFollowersModalTab("following")}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Perfil Privado Bloqueado OU Conteúdo */}
+      {isLocked ? (
+        <div className="mx-4 sm:mx-0 bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+          <div className="w-12 h-12 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center mx-auto mb-3 text-amber-400">
+            <Lock size={20} />
+          </div>
+          <h3 className="text-white font-semibold mb-1">Esta conta é privada</h3>
+          <p className="text-sm text-zinc-400">
+            Siga esta conta para ver suas publicações e mídia.
+          </p>
+        </div>
+      ) : (
+        <div className="px-4 sm:px-0 space-y-4">
+          {/* Abas Sticky */}
+          <div className="sticky top-0 z-20 bg-zinc-950/95 backdrop-blur border-b border-zinc-800/80 flex items-center gap-2 overflow-x-auto">
+            {visibleTabs.map((tab) => {
+              const isActive = activeTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  data-testid={tab.testId}
+                  onClick={() => handleTabChange(tab.key)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-semibold border-b-2 whitespace-nowrap transition ${
+                    isActive
+                      ? "border-pink-500 text-white"
+                      : "border-transparent text-zinc-400 hover:text-zinc-200"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {tab.privateBadge && (
+                    <span
+                      data-testid="likes-tab-private-badge"
+                      className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-normal"
+                      title={t("profile.likes_private_badge", "Privada")}
+                    >
+                      <Lock size={10} />
+                      {t("profile.likes_private_badge", "Privada")}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {activeTab === "posts" && (
+            <div className="space-y-4">
+              {posts.length === 0 ? (
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+                  <p className="text-sm text-zinc-500">
+                    {t("profile.empty_posts", "Nenhuma publicação feita por este usuário.")}
+                  </p>
+                </div>
+              ) : (
+                posts.map((post) => <PostCard key={post.id} post={post} />)
               )}
             </div>
           )}
-        </div>
 
-        {/* Contadores do perfil */}
-        <div className="flex items-center gap-6 mt-6 pt-6 border-t border-zinc-800 text-sm">
-          <div data-testid="profile-stat-posts" className="flex items-center gap-1.5">
-            <span className="font-bold text-white">{stats.posts_count ?? posts.length}</span>
-            <span className="text-zinc-400">{t("profile.posts")}</span>
-          </div>
-          <div data-testid="profile-stat-followers" className="flex items-center gap-1.5">
-            <span className="font-bold text-white">{stats.followers_count}</span>
-            <span className="text-zinc-400">{t("profile.followers")}</span>
-          </div>
-          <div data-testid="profile-stat-following" className="flex items-center gap-1.5">
-            <span className="font-bold text-white">{stats.following_count}</span>
-            <span className="text-zinc-400">{t("profile.following")}</span>
-          </div>
-        </div>
-
-        {/* Selo de Conta Privada */}
-        {isOwnProfile && isPrivate && (
-          <div className="mt-6 pt-6 border-t border-zinc-800">
-            <span
-              data-testid="private-account-badge"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-zinc-800 text-zinc-300 border border-zinc-700"
-            >
-              <span aria-hidden="true">🔒</span>
-              <span>{t("profile.private_account")}</span>
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Abas Publicações / Curtidas */}
-      <div className="flex border-b border-zinc-800 mb-6">
-        <button
-          type="button"
-          data-testid="tab-posts"
-          onClick={() => handleSelectTab("posts")}
-          className={`flex-1 py-2 text-sm font-medium transition border-b-2 ${
-            activeTab === "posts"
-              ? "border-indigo-500 text-white"
-              : "border-transparent text-zinc-400 hover:text-zinc-200"
-          }`}
-        >
-          {t("profile.tab_posts", "Publicações")}
-        </button>
-
-        {canSeeLikesTab && (
-          <button
-            type="button"
-            data-testid="tab-likes"
-            onClick={() => handleSelectTab("likes")}
-            className={`flex-1 py-2 text-sm font-medium transition border-b-2 inline-flex items-center justify-center gap-1.5 ${
-              activeTab === "likes"
-                ? "border-indigo-500 text-white"
-                : "border-transparent text-zinc-400 hover:text-zinc-200"
-            }`}
-          >
-            {t("profile.tab_likes", "Curtidas")}
-            {isOwnProfile && !showLikesTab && (
-              <span
-                data-testid="likes-tab-private-badge"
-                className="text-xs bg-zinc-700 text-zinc-400 px-1.5 py-0.5 rounded"
-              >
-                🔒 {t("profile.likes_private_badge", "Privada")}
-              </span>
-            )}
-          </button>
-        )}
-      </div>
-
-      {/* Conteúdo da aba ativa */}
-      {activeTab === "posts" ? (
-        <div>
-          {loading ? (
-            <p className="text-sm text-zinc-500">{t("feed.loading")}</p>
-          ) : posts.length === 0 ? (
-            <p className="text-sm text-zinc-500 py-8 text-center bg-zinc-900/40 rounded-xl border border-zinc-800">
-              {t("profile.empty_posts")}
-            </p>
-          ) : (
-            posts.map((post) => <PostCard key={post.id} post={post} />)
+          {activeTab === "media" && (
+            <div className="space-y-4">
+              {mediaLoading ? (
+                <div className="py-8 text-center text-sm text-zinc-500">
+                  {t("common.loading")}
+                </div>
+              ) : mediaPosts.length === 0 ? (
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+                  <p className="text-sm text-zinc-500">{t("profile.empty_media")}</p>
+                </div>
+              ) : (
+                mediaPosts.map((post) => <PostCard key={post.id} post={post} />)
+              )}
+            </div>
           )}
-        </div>
-      ) : (
-        <div>
-          {likesLoading ? (
-            <p className="text-sm text-zinc-500">{t("feed.loading")}</p>
-          ) : likedPosts.length === 0 ? (
-            <p className="text-sm text-zinc-500 py-8 text-center bg-zinc-900/40 rounded-xl border border-zinc-800">
-              {t("profile.empty_likes", "Nenhuma curtida ainda.")}
-            </p>
-          ) : (
-            likedPosts.map((post) => <PostCard key={post.id} post={post} />)
+
+          {activeTab === "saved" && isOwnProfile && (
+            <div className="space-y-4">
+              {savedLoading ? (
+                <div className="py-8 text-center text-sm text-zinc-500">
+                  {t("common.loading")}
+                </div>
+              ) : savedPosts.length === 0 ? (
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+                  <p className="text-sm text-zinc-500">{t("profile.empty_saved")}</p>
+                </div>
+              ) : (
+                savedPosts.map((post) => <PostCard key={post.id} post={post} />)
+              )}
+            </div>
+          )}
+
+          {activeTab === "likes" && (
+            <div className="space-y-4">
+              {likesLoading ? (
+                <div className="py-8 text-center text-sm text-zinc-500">
+                  {t("common.loading")}
+                </div>
+              ) : likedPosts.length === 0 ? (
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
+                  <p className="text-sm text-zinc-500">
+                    {t("profile.empty_likes", "Nenhuma publicação curtida ainda.")}
+                  </p>
+                </div>
+              ) : (
+                likedPosts.map((post) => <PostCard key={post.id} post={post} />)
+              )}
+            </div>
           )}
         </div>
       )}
 
+      {/* Modal Seguidores / Seguindo */}
+      <FollowersModal
+        open={Boolean(followersModalTab)}
+        onClose={() => setFollowersModalTab(null)}
+        username={profile.username}
+        initialTab={followersModalTab || "followers"}
+      />
+
+      {/* Modal Editar Perfil */}
+      <EditProfileModal
+        open={editModalOpen}
+        onClose={() => setEditModalOpen(false)}
+        profile={profile}
+        onUpdated={handleProfileUpdated}
+      />
+
       <ReportModal
-        isOpen={reportOpen}
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
         targetType="user"
-        targetId={profileData?.id}
-        targetLabel={`@${currentUsername}`}
-        onClose={() => setReportOpen(false)}
+        targetId={profile.id}
+        targetLabel={`@${resolvedUsername}`}
       />
     </div>
   );
 }
-
-export default Profile;

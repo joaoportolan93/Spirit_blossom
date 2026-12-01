@@ -43,7 +43,7 @@ describe("useAuth Hook & AuthProvider", () => {
   });
 
   it("1. useAuth lança erro se renderizado fora do AuthProvider", () => {
-    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => { });
 
     function InvalidComponent() {
       useAuth();

@@ -69,7 +69,10 @@ from core.views.social import (
     MutedUsersListView,
     MuteView,
     ProfileDetailView,
+    ProfileFollowersView,
+    ProfileFollowingView,
     ProfileLikesView,
+    ProfileMediaView,
 )
 
 auth_patterns = [
@@ -141,7 +144,18 @@ social_patterns = [
     ),
     path("close-friends/<str:username>/", CloseFriendsView.as_view(), name="close-friends"),
     path("profile/<str:username>/", ProfileDetailView.as_view(), name="profile"),
+    path("profile/<str:username>/media/", ProfileMediaView.as_view(), name="profile_media"),
     path("profile/<str:username>/likes/", ProfileLikesView.as_view(), name="profile_likes"),
+    path(
+        "profile/<str:username>/followers/",
+        ProfileFollowersView.as_view(),
+        name="profile_followers",
+    ),
+    path(
+        "profile/<str:username>/following/",
+        ProfileFollowingView.as_view(),
+        name="profile_following",
+    ),
     path("suggestions/", FollowSuggestionsView.as_view(), name="follow_suggestions"),
 ]
 

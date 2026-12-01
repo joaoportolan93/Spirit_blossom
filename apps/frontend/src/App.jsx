@@ -56,7 +56,7 @@ function AppShell() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans">
       {!isAdminRoute && <Navbar />}
-      <div className={`${user && !isAdminRoute ? "pl-60 " : ""}min-h-screen flex flex-col`}>
+      <div className={`${user && !isAdminRoute ? "md:pl-60 pb-16 md:pb-0 " : ""}min-h-screen flex flex-col`}>
         <main className="flex-1">
           <Routes>
             <Route

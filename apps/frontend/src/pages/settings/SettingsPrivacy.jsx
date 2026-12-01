@@ -1,103 +1,104 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { api, updateUserSettings } from "../../services/api";
+import { Link } from "react-router-dom";
+import { api, getUserSettings, updateUserSettings } from "../../services/api";
 import { useAuth } from "../../hooks/useAuth";
-
-function Toggle({ id, checked, disabled, onChange, label, description, testId }) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <div>
-        <label htmlFor={id} className="text-sm font-medium text-white block cursor-pointer">
-          {label}
-        </label>
-        {description && (
-          <p className="text-xs text-zinc-400 mt-0.5">{description}</p>
-        )}
-      </div>
-
-      <label htmlFor={id} className="relative inline-flex items-center cursor-pointer shrink-0">
-        <input
-          id={id}
-          type="checkbox"
-          data-testid={testId}
-          checked={checked}
-          disabled={disabled}
-          onChange={onChange}
-          className="sr-only peer"
-        />
-        <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-600"></div>
-      </label>
-    </div>
-  );
-}
+import { SettingRow } from "../../components/settings/SettingRow";
+import { ToggleSwitch } from "../../components/settings/ToggleSwitch";
 
 export function SettingsPrivacy() {
   const { t } = useTranslation();
-  const { user } = useAuth();
-  const [isPrivate, setIsPrivate] = useState(false);
-  const [showLikesTab, setShowLikesTab] = useState(true);
-  const [termsAcceptedAt, setTermsAcceptedAt] = useState(null);
+  const { user, setUser } = useAuth();
+  const [isPrivate, setIsPrivate] = useState(user?.is_private ?? false);
+  const [showPrivateNotice, setShowPrivateNotice] = useState(false);
+  const [showLikesTab, setShowLikesTab] = useState(user?.show_likes_tab ?? true);
+  const [termsAcceptedAt, setTermsAcceptedAt] = useState(user?.terms_accepted_at ?? null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
     async function load() {
-      if (!user?.username) return;
       try {
-        const [profileRes, settingsRes] = await Promise.allSettled([
-          api.get(`/api/social/profile/${user.username}/`),
-          api.get("/api/users/settings/"),
-        ]);
-        if (isMounted) {
-          if (profileRes.status === "fulfilled") {
-            setIsPrivate(Boolean(profileRes.value.data.is_private));
+        const data = await getUserSettings();
+        if (isMounted && data) {
+          if (data.terms_accepted_at !== undefined) {
+            setTermsAcceptedAt(data.terms_accepted_at);
           }
-          if (settingsRes.status === "fulfilled") {
-            setShowLikesTab(settingsRes.value.data.show_likes_tab !== false);
-            setTermsAcceptedAt(settingsRes.value.data.terms_accepted_at || null);
+          if (data.show_likes_tab !== undefined) {
+            setShowLikesTab(data.show_likes_tab);
+          }
+          if (data.is_private !== undefined) {
+            setIsPrivate(Boolean(data.is_private));
+            return;
           }
         }
+        if (isMounted && user?.username) {
+          const profRes = await api.get(`/api/social/profile/${user.username}/`);
+          if (isMounted && profRes?.data) {
+            setIsPrivate(Boolean(profRes.data.is_private));
+            if (profRes.data.show_likes_tab !== undefined) {
+              setShowLikesTab(profRes.data.show_likes_tab);
+            }
+          }
+        }
+      } catch {
+        // Fallback via auth context
       } finally {
         if (isMounted) setLoading(false);
       }
     }
     load();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, [user?.username]);
 
-  const handlePrivateToggle = async (e) => {
-    const next = e.target.checked;
+  // Oculta automaticamente o aviso de conta privada após alguns segundos
+  useEffect(() => {
+    if (!showPrivateNotice) return undefined;
+    const timer = setTimeout(() => setShowPrivateNotice(false), 6000);
+    return () => clearTimeout(timer);
+  }, [showPrivateNotice]);
+
+  const handlePrivateToggle = async (newValue) => {
+    const previous = isPrivate;
+    setIsPrivate(newValue);
     setSaving(true);
-    setError("");
     setSuccess("");
+    setError("");
     try {
-      const res = await api.patch("/api/users/profile/", { is_private: next });
-      setIsPrivate(Boolean(res.data.is_private));
+      await api.patch("/api/users/profile/", { is_private: newValue });
+      if (setUser) {
+        setUser((prev) => ({ ...prev, is_private: newValue }));
+      }
+      setShowPrivateNotice(Boolean(newValue));
       setSuccess(t("profile.private_account_toggle_success"));
     } catch {
+      setIsPrivate(previous);
+      setShowPrivateNotice(false);
       setError(t("profile.private_account_toggle_error"));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleLikesTabToggle = async (e) => {
-    const next = e.target.checked;
-    const prev = showLikesTab;
-    setShowLikesTab(next);
+  const handleLikesTabToggle = async (newValue) => {
+    const previous = showLikesTab;
+    setShowLikesTab(newValue);
     setSaving(true);
-    setError("");
     setSuccess("");
+    setError("");
     try {
-      await updateUserSettings({ show_likes_tab: next });
-      setSuccess(t("settings.saved_success", "Salvo!"));
-      setTimeout(() => setSuccess(""), 2000);
+      await updateUserSettings({ show_likes_tab: newValue });
+      if (setUser) {
+        setUser((prev) => ({ ...prev, show_likes_tab: newValue }));
+      }
+      setSuccess(t("settings.saved", "Preferências atualizadas."));
     } catch {
-      setShowLikesTab(prev);
+      setShowLikesTab(previous);
       setError(t("settings.error_saving", "Erro ao salvar."));
     } finally {
       setSaving(false);
@@ -105,95 +106,72 @@ export function SettingsPrivacy() {
   };
 
   if (loading) {
-    return <div className="text-sm text-zinc-500 py-4">Carregando...</div>;
+    return <div className="text-sm text-zinc-500 py-4">{t("common.loading")}</div>;
   }
 
   return (
-    <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 space-y-6">
-      <h2 className="text-lg font-semibold text-white">{t("settings.visibility")}</h2>
+    <div className="space-y-6">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5">
+        <h2 className="text-lg font-semibold text-white">{t("settings.visibility")}</h2>
 
-      {/* Conta Privada */}
-      <div className="space-y-3">
-        <Toggle
-          id="private-account"
-          testId="private-account-toggle"
-          checked={isPrivate}
-          disabled={saving}
-          onChange={handlePrivateToggle}
-          label={t("profile.private_account")}
-          description={t("profile.private_account_help")}
-        />
-        {isPrivate && (
-          <p className="text-xs text-amber-400">
-            {t("settings.private_account_notice")}
+        <div className="space-y-3">
+          <div className="space-y-2">
+            <SettingRow
+              title={t("profile.private_account")}
+              description={t("profile.private_account_help")}
+              labelId="private-account-label"
+            >
+              <ToggleSwitch
+                id="private-account"
+                testId="private-account-toggle"
+                checked={isPrivate}
+                disabled={saving}
+                onChange={handlePrivateToggle}
+                ariaLabelledBy="private-account-label"
+              />
+            </SettingRow>
+            {showPrivateNotice && (
+              <p
+                data-testid="private-account-notice"
+                role="status"
+                className="text-xs text-amber-400 px-1"
+              >
+                {t("settings.private_account_notice")}
+              </p>
+            )}
+          </div>
+
+          <SettingRow
+            title={t("settings.show_likes_tab")}
+            description={t("settings.show_likes_tab_desc")}
+            labelId="show-likes-tab-label"
+          >
+            <ToggleSwitch
+              id="show-likes-tab"
+              testId="show-likes-tab-toggle"
+              checked={showLikesTab}
+              disabled={saving}
+              onChange={handleLikesTabToggle}
+              ariaLabelledBy="show-likes-tab-label"
+            />
+          </SettingRow>
+        </div>
+
+        {success && (
+          <p data-testid="privacy-success" className="text-xs text-emerald-400">
+            {success}
+          </p>
+        )}
+        {error && (
+          <p data-testid="privacy-error" className="text-xs text-rose-400">
+            {error}
           </p>
         )}
       </div>
 
-      <div className="border-t border-zinc-800/60 pt-4">
-        {/* Exibir aba de curtidas */}
-        <Toggle
-          id="show-likes-tab"
-          testId="show-likes-tab-toggle"
-          checked={showLikesTab}
-          disabled={saving}
-          onChange={handleLikesTabToggle}
-          label={t("settings.show_likes_tab")}
-          description={t("settings.show_likes_tab_desc")}
-        />
-      </div>
-
-      {success && (
-        <p data-testid="privacy-success" className="text-xs text-emerald-400">
-          {success}
-        </p>
-      )}
-      {error && (
-        <p data-testid="privacy-error" className="text-xs text-rose-400">
-          {error}
-        </p>
-      )}
-
-      {/* Acesso rápido */}
-      <div className="pt-4 border-t border-zinc-800">
-        <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3">
-          {t("settings.quick_links", "Acesso rápido")}
-        </h3>
-        <nav className="space-y-2">
-          <Link
-            to="/notifications?tab=requests"
-            className="flex items-center justify-between py-2 px-3 rounded-lg text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
-          >
-            <span>{t("settings.follow_requests", "Solicitações de seguir")}</span>
-            <span className="text-zinc-600">›</span>
-          </Link>
-          <Link
-            to="/settings/circle"
-            className="flex items-center justify-between py-2 px-3 rounded-lg text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
-          >
-            <span>{t("settings.circle", "Círculo de amigos")}</span>
-            <span className="text-zinc-600">›</span>
-          </Link>
-          <Link
-            to="/settings/blocked"
-            className="flex items-center justify-between py-2 px-3 rounded-lg text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
-          >
-            <span>{t("settings.blocked_accounts", "Contas bloqueadas")}</span>
-            <span className="text-zinc-600">›</span>
-          </Link>
-          <Link
-            to="/settings/muted"
-            className="flex items-center justify-between py-2 px-3 rounded-lg text-sm text-zinc-300 hover:bg-zinc-800 hover:text-white transition"
-          >
-            <span>{t("settings.muted_accounts", "Contas silenciadas")}</span>
-            <span className="text-zinc-600">›</span>
-          </Link>
-        </nav>
-      </div>
-
-      {/* Documentos Legais e Aceite (Onda 7b) */}
-      <div className="pt-4 border-t border-zinc-800 space-y-2">
-        <h3 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
+      {/* Documentos Legais e Aceite */}
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-2">
+        <h3 className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">
           {t("legal.settings_title")}
         </h3>
         <p className="text-xs text-zinc-400">{t("legal.settings_desc")}</p>

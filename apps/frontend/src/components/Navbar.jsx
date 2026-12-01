@@ -154,55 +154,89 @@ export function Navbar() {
   }
 
   return (
-    <aside
-      className="fixed top-0 left-0 h-screen w-60 bg-zinc-950 border-r border-zinc-800/60 flex flex-col z-50 py-5 px-3"
-      role="navigation"
-      aria-label="Navegação principal"
-    >
-      {/* Logo / Branding */}
-      <Link
-        to="/"
-        className="flex items-center gap-2.5 px-3 mb-6 group"
-        aria-label={APP_NAME}
+    <>
+      <aside
+        className="hidden md:flex fixed top-0 left-0 h-screen w-60 bg-zinc-950 border-r border-zinc-800/60 flex-col z-50 py-5 px-3"
+        role="navigation"
+        aria-label="Navegação principal"
       >
-        <span className="text-pink-400 text-xl transition-transform group-hover:scale-110" aria-hidden="true">✦</span>
-        <span className="text-lg font-bold tracking-tight text-white group-hover:text-zinc-200 transition">
-          {APP_NAME}
-        </span>
-      </Link>
-
-      {/* Nav links — todos com container de ícone com largura e padding padronizados para alinhamento milimétrico */}
-      <nav className="flex flex-col gap-1 flex-1" aria-label="Menu principal">
-        <NavItem to="/" icon={Home} label={t("nav.feed")} exact />
-        <NavItem to="/explore" icon={Compass} label={t("nav.explore")} />
-        <NavItem to="/search" icon={Search} label={t("nav.search")} />
-        <NavItem to="/notifications" icon={Bell} label={t("nav.notifications")} badge={notifBadge} />
-        <NavItem to="/bookmarks" icon={Bookmark} label={t("nav.bookmarks")} />
-        <NavItem to="/settings" icon={Settings} label={t("nav.settings")} />
-        <NavItem to="/profile" icon={User} label={t("nav.profile")} />
-        {(user.is_staff || user.is_superuser) && (
-          <NavItem to="/admin" icon={ShieldCheck} label={t("admin.nav.panel", "Admin")} />
-        )}
-
-        {/* NotificationBell mantido para compatibilidade com mocks de teste */}
-        <div className="hidden" aria-hidden="true">
-          <NotificationBell />
-        </div>
-      </nav>
-
-      {/* Logout */}
-      <div className="pt-4 border-t border-zinc-800/60">
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-400 hover:bg-rose-950/40 hover:text-rose-400 transition-all group"
-          type="button"
+        {/* Logo / Branding */}
+        <Link
+          to="/"
+          className="flex items-center gap-2.5 px-3 mb-6 group"
+          aria-label={APP_NAME}
         >
-          <span className="shrink-0 flex items-center justify-center w-6 h-6">
-            <LogOut size={18} className="group-hover:scale-105 transition-transform" />
+          <span className="text-pink-400 text-xl transition-transform group-hover:scale-110" aria-hidden="true">✦</span>
+          <span className="text-lg font-bold tracking-tight text-white group-hover:text-zinc-200 transition">
+            {APP_NAME}
           </span>
-          <span>{t("auth.logout")}</span>
-        </button>
-      </div>
-    </aside>
+        </Link>
+
+        {/* Nav links — todos com container de ícone com largura e padding padronizados para alinhamento milimétrico */}
+        <nav className="flex flex-col gap-1 flex-1" aria-label="Menu principal">
+          <NavItem to="/" icon={Home} label={t("nav.feed")} exact />
+          <NavItem to="/explore" icon={Compass} label={t("nav.explore")} />
+          <NavItem to="/search" icon={Search} label={t("nav.search")} />
+          <NavItem to="/notifications" icon={Bell} label={t("nav.notifications")} badge={notifBadge} />
+          <NavItem to="/bookmarks" icon={Bookmark} label={t("nav.bookmarks")} />
+          <NavItem to="/settings" icon={Settings} label={t("nav.settings")} />
+          <NavItem to="/profile" icon={User} label={t("nav.profile")} />
+          {(user.is_staff || user.is_superuser) && (
+            <NavItem to="/admin" icon={ShieldCheck} label={t("admin.nav.panel", "Admin")} />
+          )}
+
+          {/* NotificationBell mantido para compatibilidade com mocks de teste */}
+          <div className="hidden" aria-hidden="true">
+            <NotificationBell />
+          </div>
+        </nav>
+
+        {/* Logout */}
+        <div className="pt-4 border-t border-zinc-800/60">
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-400 hover:bg-rose-950/40 hover:text-rose-400 transition-all group"
+            type="button"
+          >
+            <span className="shrink-0 flex items-center justify-center w-6 h-6">
+              <LogOut size={18} className="group-hover:scale-105 transition-transform" />
+            </span>
+            <span>{t("auth.logout")}</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Barra inferior mobile */}
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-zinc-950/95 backdrop-blur border-t border-zinc-800/80 flex items-center justify-around px-2"
+        aria-label="Navegação mobile"
+      >
+        {[
+          { to: "/", icon: Home, label: t("nav.feed"), exact: true },
+          { to: "/explore", icon: Compass, label: t("nav.explore") },
+          { to: "/search", icon: Search, label: t("nav.search") },
+          { to: "/notifications", icon: Bell, label: t("nav.notifications") },
+          { to: "/profile", icon: User, label: t("nav.profile") },
+          { to: "/settings", icon: Settings, label: t("nav.settings") },
+        ].map(({ to, icon: Icon, label, exact }) => {
+          const active = exact ? pathname === to : pathname.startsWith(to);
+          return (
+            <Link
+              key={to}
+              to={to}
+              aria-label={label}
+              className={`relative p-2 rounded-xl transition ${
+                active ? "text-pink-400" : "text-zinc-400 hover:text-zinc-200"
+              }`}
+            >
+              <Icon size={20} />
+              {to === "/notifications" && notifBadge > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500" />
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+    </>
   );
 }

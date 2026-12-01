@@ -50,7 +50,13 @@ html[data-theme="light"] {
 html[data-theme="light"] body,
 html[data-theme="light"] #root,
 html[data-theme="light"] .min-h-screen,
-html[data-theme="light"] .bg-zinc-950 {
+html[data-theme="light"] .bg-zinc-950,
+html[data-theme="light"] .bg-zinc-950\/95,
+html[data-theme="light"] .bg-zinc-950\/90,
+html[data-theme="light"] .bg-zinc-950\/70,
+html[data-theme="light"] .bg-zinc-950\/60,
+html[data-theme="light"] .bg-zinc-950\/50,
+html[data-theme="light"] .bg-zinc-950\/40 {
   background-color: var(--bg-primary) !important;
   color: var(--text-primary) !important;
 }
@@ -70,9 +76,16 @@ html[data-theme="light"] .bg-zinc-900\/40 {
   background-color: rgba(241, 245, 249, 0.7) !important;
 }
 
-html[data-theme="light"] .bg-zinc-800 {
+html[data-theme="light"] .bg-zinc-800,
+html[data-theme="light"] .bg-zinc-800\/80,
+html[data-theme="light"] .bg-zinc-800\/60,
+html[data-theme="light"] .bg-zinc-800\/30 {
   background-color: var(--bg-elevated) !important;
   color: var(--text-primary) !important;
+}
+
+html[data-theme="light"] .divide-zinc-800\/70 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--border-color) !important;
 }
 
 html[data-theme="light"] .border-zinc-800,
@@ -139,12 +152,19 @@ html[data-theme="oled"] {
 html[data-theme="oled"] body,
 html[data-theme="oled"] #root,
 html[data-theme="oled"] .min-h-screen,
-html[data-theme="oled"] .bg-zinc-950 {
+html[data-theme="oled"] .bg-zinc-950,
+html[data-theme="oled"] .bg-zinc-950\/95,
+html[data-theme="oled"] .bg-zinc-950\/90,
+html[data-theme="oled"] .bg-zinc-950\/70,
+html[data-theme="oled"] .bg-zinc-950\/60,
+html[data-theme="oled"] .bg-zinc-950\/50,
+html[data-theme="oled"] .bg-zinc-950\/40 {
   background-color: #000000 !important;
   color: #ffffff !important;
 }
 
-html[data-theme="oled"] .bg-zinc-900 {
+html[data-theme="oled"] .bg-zinc-900,
+html[data-theme="oled"] .bg-zinc-900\/90 {
   background-color: #000000 !important;
   border-color: #1f1f1f !important;
 }

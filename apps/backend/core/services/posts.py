@@ -168,6 +168,23 @@ def list_bookmarked_posts(*, user, cursor: Optional[str] = None, limit: int = 20
     return qs[:limit]
 
 
+def list_profile_media_posts(*, viewer, target_user, limit: int = 20) -> QuerySet:
+    """
+    Lista publicações com mídia (imagem, vídeo ou anexo PostMedia) do autor visíveis ao viewer.
+    """
+    has_legacy_image = Q(image__isnull=False) & ~Q(image="")
+    has_legacy_video = Q(video__isnull=False) & ~Q(video="")
+    has_post_media = Q(media__isnull=False)
+    return (
+        visible_posts_for(viewer)
+        .filter(author=target_user)
+        .filter(has_legacy_image | has_legacy_video | has_post_media)
+        .distinct()
+        .prefetch_related("media")
+        .order_by("-id")[:limit]
+    )
+
+
 def list_drafts(*, author) -> QuerySet:
     """Lista rascunhos de publicações isolados estritamente pelo autor."""
     return Draft.objects.filter(author=author).prefetch_related("media").order_by("-updated_at")
@@ -878,11 +895,14 @@ def can_view_media_path(*, user, relative_path: str) -> bool:
         dm = DraftMedia.objects.select_related("draft").filter(file=clean_rel).first()
         return bool(dm and dm.draft.author_id == user.id)
 
-    if clean_rel.startswith("avatars/"):
-        prof = UserProfile.objects.select_related("user").filter(avatar=clean_rel).first()
-        if not prof or not getattr(prof.user, "is_valid_for_auth", True):
-            return False
-        return not is_user_blocked(user, prof.user)
+    for prefix, field_name in (("avatars/", "avatar"), ("banners/", "banner")):
+        if clean_rel.startswith(prefix):
+            prof = (
+                UserProfile.objects.select_related("user").filter(**{field_name: clean_rel}).first()
+            )
+            if not prof or not getattr(prof.user, "is_valid_for_auth", True):
+                return False
+            return not is_user_blocked(user, prof.user)
 
     return False
 

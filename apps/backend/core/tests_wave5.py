@@ -23,7 +23,9 @@ from core.services.notifications import (
 )
 from core.utils.image_security import (
     delete_old_avatar,
+    delete_old_banner,
     sanitize_avatar_image,
+    sanitize_banner_image,
 )
 from core.utils.visibility import can_view_likes_tab
 
@@ -326,6 +328,58 @@ class TestUserSettings:
         )
         assert res_remove2.status_code == status.HTTP_200_OK
         assert res_remove2.json()["avatar"] is None
+
+    def test_patch_settings_banner_upload_and_removal_and_created_at(self):
+        user = UserFactory()
+        client = _client_for(user)
+
+        banner_file = _create_test_image("JPEG", (2400, 1200))
+        res_upload = client.patch(
+            "/api/users/settings/",
+            {"banner": banner_file},
+            format="multipart",
+        )
+        assert res_upload.status_code == status.HTTP_200_OK
+        data_up = res_upload.json()
+        assert data_up["banner"] is not None
+        assert "/banners/" in data_up["banner"]
+        assert data_up["created_at"] is not None
+
+        res_me = client.get("/api/auth/me/")
+        assert res_me.status_code == status.HTTP_200_OK
+        assert res_me.json()["banner"] == data_up["banner"]
+        assert res_me.json()["created_at"] is not None
+
+        # Remoção do banner via remove_banner e delete_old_banner direto
+        sanitized_banner = sanitize_banner_image(_create_test_image("PNG", (2000, 800)))
+        user.profile.refresh_from_db()
+        delete_old_banner(user.profile)
+        assert sanitized_banner.name.endswith(".png")
+
+        res_remove = client.patch(
+            "/api/users/settings/",
+            {"remove_banner": True},
+            format="json",
+        )
+        assert res_remove.status_code == status.HTTP_200_OK
+        assert res_remove.json()["banner"] is None
+
+        # Remoção via banner=""
+        res_upload2 = client.patch(
+            "/api/users/settings/",
+            {"banner": _create_test_image("PNG", (1600, 500))},
+            format="multipart",
+        )
+        assert res_upload2.status_code == status.HTTP_200_OK
+        assert res_upload2.json()["banner"] is not None
+
+        res_remove2 = client.patch(
+            "/api/users/settings/",
+            {"banner": ""},
+            format="json",
+        )
+        assert res_remove2.status_code == status.HTTP_200_OK
+        assert res_remove2.json()["banner"] is None
 
     def test_patch_settings_private_to_public_deletes_pending_requests(self):
         author = UserFactory()

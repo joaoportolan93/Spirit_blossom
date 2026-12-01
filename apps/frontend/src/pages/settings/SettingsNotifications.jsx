@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { getUserSettings, updateUserSettings } from "../../services/api";
 import { useFeatureFlags } from "../../hooks/useFeatureFlags";
 import { usePushNotifications } from "../../hooks/usePushNotifications";
+import { SettingRow } from "../../components/settings/SettingRow";
+import { ToggleSwitch } from "../../components/settings/ToggleSwitch";
 
 export function SettingsNotifications() {
   const { t } = useTranslation();
@@ -14,29 +16,29 @@ export function SettingsNotifications() {
     isSupported,
     isRegistered,
     loading: pushLoading,
+    error: pushError,
     requestAndRegister,
-    unregister,
-  } = usePushNotifications({ enabled: pushEnabled });
+  } = usePushNotifications();
 
-  const [settings, setSettings] = useState({
+  const [prefs, setPrefs] = useState({
     notify_likes: true,
     notify_comments: true,
     notify_follows: true,
     notify_mentions: true,
   });
-
   const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [pushPromptVisible, setPushPromptVisible] = useState(false);
   const [success, setSuccess] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
-    async function loadSettings() {
+    async function load() {
       try {
         const data = await getUserSettings();
         if (isMounted && data) {
-          setSettings({
+          setPrefs({
             notify_likes: data.notify_likes ?? true,
             notify_comments: data.notify_comments ?? true,
             notify_follows: data.notify_follows ?? true,
@@ -44,30 +46,37 @@ export function SettingsNotifications() {
           });
         }
       } catch {
-        // Usa valores padrão
+        if (isMounted) setError(t("errors.generic"));
       } finally {
         if (isMounted) setLoading(false);
       }
     }
-    loadSettings();
-    return () => { isMounted = false; };
-  }, []);
+    load();
+    return () => {
+      isMounted = false;
+    };
+  }, [t]);
 
-  const handleToggle = async (key) => {
-    const nextValue = !settings[key];
-    const prevSettings = { ...settings };
-    setSettings((prev) => ({ ...prev, [key]: nextValue }));
-    setSavingKey(key);
-    setError("");
+  const handleToggle = async (field) => {
+    const newValue = !prefs[field];
+    const previous = prefs[field];
+    setPrefs((prev) => ({ ...prev, [field]: newValue }));
+    setSaving(true);
     setSuccess("");
+    setError("");
+
     try {
-      await updateUserSettings({ [key]: nextValue });
+      await updateUserSettings({ [field]: newValue });
       setSuccess(t("settings.notifications_updated"));
+
+      if (pushEnabled && isSupported && !isRegistered && permission !== "granted") {
+        setPushPromptVisible(true);
+      }
     } catch {
-      setSettings(prevSettings);
+      setPrefs((prev) => ({ ...prev, [field]: previous }));
       setError(t("settings.notifications_update_error"));
     } finally {
-      setSavingKey(null);
+      setSaving(false);
     }
   };
 
@@ -77,156 +86,109 @@ export function SettingsNotifications() {
 
   const items = [
     {
-      key: "notify_likes",
+      field: "notify_likes",
       label: t("settings.notify_likes"),
-      desc: t("settings.notify_likes_desc"),
+      description: t("settings.notify_likes_desc"),
       testId: "notify-likes-toggle",
     },
     {
-      key: "notify_comments",
+      field: "notify_comments",
       label: t("settings.notify_comments"),
-      desc: t("settings.notify_comments_desc"),
+      description: t("settings.notify_comments_desc"),
       testId: "notify-comments-toggle",
     },
     {
-      key: "notify_follows",
+      field: "notify_follows",
       label: t("settings.notify_follows"),
-      desc: t("settings.notify_follows_desc"),
+      description: t("settings.notify_follows_desc"),
       testId: "notify-follows-toggle",
     },
     {
-      key: "notify_mentions",
+      field: "notify_mentions",
       label: t("settings.notify_mentions"),
-      desc: t("settings.notify_mentions_desc"),
+      description: t("settings.notify_mentions_desc"),
       testId: "notify-mentions-toggle",
     },
   ];
 
-  function PushPermissionBadge() {
-    if (!isSupported) {
-      return (
-        <span className="text-xs text-zinc-500 px-2 py-0.5 bg-zinc-800 rounded-full">
-          {t("settings.push_unsupported")}
-        </span>
-      );
-    }
-    if (permission === "granted") {
-      return (
-        <span className="text-xs text-emerald-400 px-2 py-0.5 bg-emerald-900/30 rounded-full">
-          {t("settings.push_granted")}
-        </span>
-      );
-    }
-    if (permission === "denied") {
-      return (
-        <span className="text-xs text-rose-400 px-2 py-0.5 bg-rose-900/30 rounded-full">
-          {t("settings.push_denied")}
-        </span>
-      );
-    }
-    return (
-      <span className="text-xs text-zinc-400 px-2 py-0.5 bg-zinc-800 rounded-full">
-        {t("settings.push_default")}
-      </span>
-    );
-  }
+  const showPushHint =
+    pushPromptVisible && pushEnabled && isSupported && !isRegistered && permission !== "granted";
 
   return (
-    <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-      <h2 className="text-lg font-semibold text-white mb-1">
-        {t("settings.notifications")}
-      </h2>
-      <p className="text-xs text-zinc-400 mb-6">{t("settings.notifications_subtitle")}</p>
-
-      {/* Controle de Push Browser */}
-      {pushEnabled && (
-        <div className="mb-6 p-4 bg-zinc-800/40 border border-zinc-700 rounded-xl">
-          <div className="flex items-center justify-between gap-4 mb-2">
-            <div>
-              <span className="text-sm font-medium text-white block">
-                {t("settings.push_browser")}
-              </span>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                {t("settings.push_browser_desc")}
-              </p>
-            </div>
-            <PushPermissionBadge />
-          </div>
-
-          {isSupported && permission !== "denied" && (
-            <div className="flex gap-2 mt-3">
-              {!isRegistered && permission !== "granted" && (
-                <button
-                  type="button"
-                  data-testid="enable-push-btn"
-                  onClick={requestAndRegister}
-                  disabled={pushLoading}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-zinc-900 hover:bg-zinc-200 transition disabled:opacity-50"
-                >
-                  {pushLoading ? t("common.loading") : t("settings.push_enable")}
-                </button>
-              )}
-              {isRegistered && (
-                <button
-                  type="button"
-                  data-testid="disable-push-btn"
-                  onClick={unregister}
-                  disabled={pushLoading}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-700 text-zinc-200 hover:bg-zinc-600 transition disabled:opacity-50"
-                >
-                  {pushLoading ? t("common.loading") : t("settings.push_disable")}
-                </button>
-              )}
-            </div>
-          )}
-
-          {isSupported && permission === "denied" && (
-            <p className="text-xs text-zinc-500 mt-2">{t("settings.push_denied_help")}</p>
-          )}
+    <div className="space-y-6">
+      <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 space-y-5">
+        <div>
+          <h2 className="text-lg font-semibold text-white">{t("settings.notifications")}</h2>
+          <p className="text-xs text-zinc-400 mt-1">{t("settings.notifications_subtitle")}</p>
         </div>
-      )}
 
-      {/* Toggles de notificações in-app */}
-      <div className="space-y-6 divide-y divide-zinc-800/60">
-        {items.map((item, idx) => (
+        <div className="space-y-3">
+          {items.map((item) => {
+            const labelId = `${item.field}-label`;
+            return (
+              <SettingRow
+                key={item.field}
+                title={item.label}
+                description={item.description}
+                labelId={labelId}
+              >
+                <ToggleSwitch
+                  id={item.field}
+                  testId={item.testId}
+                  checked={prefs[item.field]}
+                  disabled={saving}
+                  onChange={() => handleToggle(item.field)}
+                  ariaLabelledBy={labelId}
+                />
+              </SettingRow>
+            );
+          })}
+        </div>
+
+        {showPushHint && (
           <div
-            key={item.key}
-            className={
-              idx > 0
-                ? "pt-5 flex items-center justify-between gap-4"
-                : "flex items-center justify-between gap-4"
-            }
+            data-testid="push-contextual-banner"
+            className="p-4 rounded-xl border border-pink-500/30 bg-zinc-950/80 flex flex-wrap items-center justify-between gap-3"
           >
-            <div>
-              <span className="text-sm font-medium text-white block">{item.label}</span>
-              <p className="text-xs text-zinc-400 mt-0.5">{item.desc}</p>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-zinc-200">
+                {t("settings.push_contextual_prompt")}
+              </p>
+              {permission === "denied" && (
+                <p className="text-xs text-amber-400 mt-1">{t("settings.push_denied_help")}</p>
+              )}
+              {pushError && (
+                <p className="text-xs text-rose-400 mt-1" data-testid="push-error">
+                  {pushError}
+                </p>
+              )}
             </div>
 
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
-              <input
-                type="checkbox"
-                data-testid={item.testId}
-                checked={settings[item.key]}
-                disabled={savingKey === item.key}
-                onChange={() => handleToggle(item.key)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-zinc-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-pink-600" />
-            </label>
+            {permission !== "denied" && (
+              <button
+                type="button"
+                data-testid="enable-push-btn"
+                onClick={requestAndRegister}
+                disabled={pushLoading}
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-pink-600 hover:bg-pink-500 text-white disabled:opacity-50 transition shrink-0"
+              >
+                {pushLoading ? "..." : t("settings.push_enable")}
+              </button>
+            )}
           </div>
-        ))}
-      </div>
+        )}
 
-      {success && (
-        <p data-testid="notifications-success" className="text-xs text-emerald-400 mt-6">
-          {success}
-        </p>
-      )}
-      {error && (
-        <p data-testid="notifications-error" className="text-xs text-rose-400 mt-6">
-          {error}
-        </p>
-      )}
+        {success && (
+          <p data-testid="notifications-success" className="text-xs text-emerald-400">
+            {success}
+          </p>
+        )}
+        {error && (
+          <p data-testid="notifications-error" className="text-xs text-rose-400">
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
