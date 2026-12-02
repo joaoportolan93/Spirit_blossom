@@ -489,7 +489,7 @@ export function SettingsAccount() {
                   type="button"
                   data-testid="change-banner-btn"
                   onClick={() => bannerInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950/85 text-zinc-100 border border-zinc-700 hover:bg-zinc-900 transition"
+                  className="overlay-contrast px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950/85 text-white border border-zinc-700 hover:bg-zinc-900 transition"
                 >
                   {t("profile.change_banner")}
                 </button>
@@ -498,7 +498,7 @@ export function SettingsAccount() {
                     type="button"
                     data-testid="remove-banner-btn"
                     onClick={handleRemoveBanner}
-                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-950/85 text-rose-200 border border-rose-800/60 hover:bg-rose-900 transition"
+                    className="overlay-contrast px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-700/90 text-white border border-rose-600/80 hover:bg-rose-700 transition"
                   >
                     {t("profile.remove_banner")}
                   </button>
