@@ -191,7 +191,7 @@ export function EditProfileModal({ open, onClose, profile, onUpdated }) {
                 <button
                   type="button"
                   onClick={() => bannerInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-950/80 text-white border border-zinc-700 hover:bg-zinc-900 transition"
+                  className="overlay-contrast inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-zinc-950/85 text-white border border-zinc-700 hover:bg-zinc-900 transition"
                 >
                   <Camera size={13} />
                   {t("profile.change_banner")}
@@ -200,7 +200,7 @@ export function EditProfileModal({ open, onClose, profile, onUpdated }) {
                   <button
                     type="button"
                     onClick={() => handleRemoveImage("banner")}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-950/80 text-rose-200 border border-rose-800/70 hover:bg-rose-900 transition"
+                    className="overlay-contrast inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-rose-700/90 text-white border border-rose-600/80 hover:bg-rose-700 transition"
                   >
                     <Trash2 size={13} />
                     {t("profile.remove_banner")}
