@@ -5,7 +5,7 @@ Regras centralizadas de visibilidade, bloqueio bilateral e filtros sociais (ADR-
 
 from typing import Any, Dict, Optional
 
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from core.models import Block, Follow, Mute, Post, UserProfile
@@ -73,6 +73,52 @@ def visible_posts_for(user) -> QuerySet:
     qs = qs.filter(is_self | is_public_open | is_public_private_follower | is_circle)
 
     return qs.select_related("author", "author__profile")
+
+
+def visible_feed_posts_for(user) -> QuerySet:
+    """
+    Retorna posts visíveis para feeds (Seguindo, Explorar e Para Você),
+    aplicando visible_posts_for e excluindo autores silenciados pelo usuário (ADR-N24).
+    """
+    qs = visible_posts_for(user)
+    if user is None or getattr(user, "is_anonymous", True):
+        return qs
+    muted_by_user = Mute.objects.filter(muter=user, muted=OuterRef("author"))
+    return qs.exclude(Exists(muted_by_user))
+
+
+def public_reference_posts_since(cutoff) -> QuerySet:
+    """
+    Retorna publicações públicas ativas desde `cutoff` para cálculo de
+    estatísticas agregadas de referência (sem exposição de conteúdo privado).
+    """
+    return (
+        Post.objects.filter(
+            is_hidden=False,
+            visibility=Post.Visibility.PUBLIC,
+            author__is_active=True,
+            author__status="active",
+            author__profile__is_private=False,
+            created_at__gte=cutoff,
+        )
+        .exclude(expires_at__lte=timezone.now())
+    )
+
+
+def count_public_posts_by_authors(author_ids) -> Dict[Any, int]:
+    """Retorna a contagem de publicações públicas ativas por autor."""
+    if not author_ids:
+        return {}
+    return {
+        row["author_id"]: int(row["cnt"])
+        for row in Post.objects.filter(
+            author_id__in=author_ids,
+            is_hidden=False,
+            visibility=Post.Visibility.PUBLIC,
+        )
+        .values("author_id")
+        .annotate(cnt=Count("id"))
+    }
 
 
 def can_view_post(viewer, post: Optional[Post]) -> bool:
