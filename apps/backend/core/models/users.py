@@ -172,6 +172,15 @@ class UserProfile(models.Model):
         default=Language.PT_BR,
         help_text=_("Idioma preferencial do usuário."),
     )
+    algorithmic_feed_enabled = models.BooleanField(
+        default=True,
+        help_text=_("Ativa a ordenação personalizada na aba Para Você."),
+    )
+    preferred_hashtags = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=_("Lista de hashtags preferidas para afinidade do feed."),
+    )
     terms_accepted_at = models.DateTimeField(
         null=True,
         blank=True,
