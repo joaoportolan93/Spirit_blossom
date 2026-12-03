@@ -5,6 +5,7 @@ Testes de feed cronológico (Seguindo e Explorar) e contrato JSON Schema.
 
 import json
 import pathlib
+import re
 import uuid
 
 import jsonschema
@@ -21,6 +22,17 @@ SCHEMA_PATH = (
     / "api"
     / "feed-contract.json"
 )
+RUST_TYPES_PATH = (
+    pathlib.Path(__file__).resolve().parent.parent.parent.parent
+    / "services"
+    / "feed"
+    / "src"
+    / "types.rs"
+)
+
+
+def _pascal_to_snake(name: str) -> str:
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
 
 @pytest.mark.django_db
@@ -150,6 +162,66 @@ class TestFeedContract:
         data = client.get("/api/feed/following/").json()
         for item in data["items"]:
             uuid.UUID(item["post_id"])
+
+    def test_explore_valida_contra_json_schema(self):
+        """Response do Explore valida contra docs/api/feed-contract.json."""
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        viewer = UserFactory()
+        author = UserFactory()
+        PostFactory(author=author, visibility=Post.Visibility.PUBLIC)
+        client = auth_client(viewer)
+        data = client.get("/api/feed/explore/").json()
+        assert len(data["items"]) >= 1
+        jsonschema.validate(instance=data, schema=schema)
+
+    def test_feed_contract_enum_espelha_rust_types(self):
+        """Enum FeedReason em docs/api/feed-contract.json espelha exatamente services/feed/src/types.rs."""
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        schema_enum = schema["$defs"]["FeedReason"]["enum"]
+        expected_reasons = {
+            "following",
+            "recommended",
+            "pinned",
+            "explore",
+            "hashtag_affinity",
+            "saved_by_following",
+            "new_author",
+        }
+        assert set(schema_enum) == expected_reasons
+
+        rust_src = RUST_TYPES_PATH.read_text(encoding="utf-8")
+        enum_match = re.search(
+            r"pub\s+enum\s+FeedReason\s*\{(.*?)\}",
+            rust_src,
+            re.DOTALL,
+        )
+        assert enum_match is not None, "enum FeedReason não encontrado em types.rs"
+        raw_body = re.sub(r"//.*", "", enum_match.group(1))
+        rust_variants = [_pascal_to_snake(v.strip()) for v in raw_body.split(",") if v.strip()]
+        assert len(rust_variants) == len(schema_enum)
+        assert set(rust_variants) == set(schema_enum)
+
+        struct_match = re.search(
+            r"pub\s+struct\s+FeedItem\s*\{(.*?)\}",
+            rust_src,
+            re.DOTALL,
+        )
+        assert struct_match is not None, "struct FeedItem não encontrada em types.rs"
+        assert "pub explanation: Option<String>" in struct_match.group(1)
+
+    def test_feed_item_com_explanation_opcional_valida_contra_schema(self):
+        """FeedItem aceita explanation opcional (string, null ou omitido) mantendo additionalProperties: false."""
+        schema = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+        base_id = str(uuid.uuid4())
+        payload = {
+            "items": [
+                {"post_id": base_id, "reason": "hashtag_affinity", "explanation": "#arte"},
+                {"post_id": base_id, "reason": "saved_by_following", "explanation": None},
+                {"post_id": base_id, "reason": "new_author"},
+            ],
+            "next_cursor": None,
+        }
+        jsonschema.validate(instance=payload, schema=schema)
 
 
 @pytest.mark.django_db
