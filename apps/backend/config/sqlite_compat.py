@@ -19,7 +19,14 @@ def patch_sqlite():
     SearchVector.as_sqlite = search_vector_as_sqlite
 
     def search_query_as_sqlite(self, compiler, connection):
-        val = getattr(self, "value", str(self))
+        val = getattr(self, "value", None)
+        if val is None:
+            for expr in self.get_source_expressions():
+                if hasattr(expr, "value") and isinstance(expr.value, str):
+                    val = expr.value
+                    break
+        if val is None:
+            val = str(self)
         return "%s", [val]
 
     SearchQuery.as_sqlite = search_query_as_sqlite

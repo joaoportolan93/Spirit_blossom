@@ -14,6 +14,14 @@ pub enum FeedReason {
     Recommended,
     /// Post fixado no topo do perfil.
     Pinned,
+    /// Post público descoberto no feed Explorar.
+    Explore,
+    /// Post recomendado por afinidade com hashtag/tema.
+    HashtagAffinity,
+    /// Post salvo por contas que o usuário segue.
+    SavedByFollowing,
+    /// Post na cota de exploração para autor novo/pequeno.
+    NewAuthor,
 }
 
 /// Um item individual retornado pelo serviço de feed.
@@ -25,6 +33,10 @@ pub struct FeedItem {
     pub reason: FeedReason,
     /// Cursor opaco para paginação keyset. None no último item.
     pub cursor: Option<String>,
+    /// Parâmetro opcional do motivo (ex.: o nome da hashtag). NÃO é texto de interface:
+    /// o frontend monta a frase traduzida a partir de `reason` + `explanation`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explanation: Option<String>,
 }
 
 /// Resposta completa do endpoint de feed.

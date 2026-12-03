@@ -33,13 +33,26 @@
         "cursor": {
           "description": "Cursor deste item para retomar a partir dele. null no último item.",
           "type": ["string", "null"]
+        },
+        "explanation": {
+          "description": "Parâmetro opcional do motivo (ex.: o nome da hashtag). NÃO é texto de interface: o frontend monta a frase traduzida a partir de reason + explanation.",
+          "type": ["string", "null"],
+          "maxLength": 64
         }
       }
     },
     "FeedReason": {
       "description": "Motivo pelo qual o post aparece no feed.",
       "type": "string",
-      "enum": ["following", "recommended", "pinned"]
+      "enum": [
+        "following",
+        "recommended",
+        "pinned",
+        "explore",
+        "hashtag_affinity",
+        "saved_by_following",
+        "new_author"
+      ]
     }
   }
 }

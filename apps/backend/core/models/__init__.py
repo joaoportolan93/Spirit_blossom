@@ -4,6 +4,7 @@ Reexportados aqui para compatibilidade com Django migrations e `from core.models
 """
 
 from .feature_flags import FeatureFlag
+from .feed import FeedFeedback, PostEmbedding, PostImpression
 from .moderation import ModerationLog, PermanentBanRecord, Report
 from .notifications import Notification, PushDevice
 from .posts import Draft, DraftMedia, Hashtag, Post, PostBookmark, PostLike, PostMedia
@@ -23,6 +24,7 @@ __all__ = [
     "Draft",
     "DraftMedia",
     "FeatureFlag",
+    "FeedFeedback",
     "Follow",
     "Hashtag",
     "ModerationLog",
@@ -33,6 +35,8 @@ __all__ = [
     "PermanentBanRecord",
     "Post",
     "PostBookmark",
+    "PostEmbedding",
+    "PostImpression",
     "PostLike",
     "PostMedia",
     "PushDevice",

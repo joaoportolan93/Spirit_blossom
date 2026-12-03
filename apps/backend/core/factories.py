@@ -7,7 +7,7 @@ import datetime
 import factory
 from django.contrib.auth import get_user_model
 
-from core.models import Block, Follow, Post, UserProfile
+from core.models import Block, FeedFeedback, Follow, Post, PostImpression, UserProfile
 
 User = get_user_model()
 
@@ -76,3 +76,27 @@ class BlockFactory(factory.django.DjangoModelFactory):
 
     blocker = factory.SubFactory(UserFactory)
     blocked = factory.SubFactory(UserFactory)
+
+
+class FeedFeedbackFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = FeedFeedback
+
+    user = factory.SubFactory(UserFactory)
+    post = factory.SubFactory(PostFactory)
+    feedback_type = FeedFeedback.FeedbackType.HIDE_POST
+    value = factory.LazyAttribute(lambda obj: str(obj.post.id))
+
+
+class PostImpressionFactory(factory.django.DjangoModelFactory):
+    class Meta:
+        model = PostImpression
+
+    user = factory.SubFactory(UserFactory)
+    post = factory.SubFactory(PostFactory)
+    source = PostImpression.Source.FOR_YOU
+    reason = "recommended"
+    position = 0
+    qualified = True
+    is_control = False
+    weights_version = "rev3-f0"
