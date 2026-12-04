@@ -5,10 +5,10 @@ Serviços e seletores de feed cronológico e Explorar com keyset pagination (ADR
 import unicodedata
 import uuid
 
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Q, QuerySet
 
-from core.models import Follow, Mute, Post
-from core.utils.visibility import visible_posts_for
+from core.models import Follow, Post
+from core.utils.visibility import visible_feed_posts_for
 
 
 def get_following_feed(*, user, cursor: str | None = None, limit: int = 20) -> QuerySet:
@@ -19,7 +19,7 @@ def get_following_feed(*, user, cursor: str | None = None, limit: int = 20) -> Q
     Raises:
         ValueError: cursor inválido (não é UUID válido).
     """
-    qs = visible_posts_for(user)
+    qs = visible_feed_posts_for(user)
 
     # Restringe ao feed de "seguindo" incluindo os próprios posts do usuário
     following_ids = Follow.objects.filter(
@@ -27,10 +27,6 @@ def get_following_feed(*, user, cursor: str | None = None, limit: int = 20) -> Q
         status=Follow.Status.ACTIVE,
     ).values("followed_id")
     qs = qs.filter(Q(author=user) | Q(author__in=following_ids))
-
-    # Exclui autores silenciados pelo usuário (ADR-N24)
-    muted_by_user = Mute.objects.filter(muter=user, muted=OuterRef("author"))
-    qs = qs.exclude(Exists(muted_by_user))
 
     # Keyset pagination por UUID (UUIDv7 é ordenável por tempo)
     if cursor is not None:
@@ -54,18 +50,15 @@ def get_explore_feed(
     Feed Explorar: posts públicos de qualquer autor, cronológico por keyset.
     Exclui autores bloqueados em ambas as direções e silenciados (ADR-N22).
     Suporta filtro opcional por hashtag (?hashtag=tag).
-    Centralizado via visible_posts_for (ADR-N21).
+    Centralizado via visible_feed_posts_for (ADR-N21 / ADR-N24).
 
     Raises:
         ValueError: cursor inválido.
     """
-    muted_by_user = Mute.objects.filter(muter=user, muted=OuterRef("author"))
-
     qs = (
-        visible_posts_for(user)
+        visible_feed_posts_for(user)
         .filter(visibility=Post.Visibility.PUBLIC)
         .exclude(author__profile__is_private=True)
-        .exclude(Exists(muted_by_user))
     )
 
     if hashtag is not None and hashtag.strip():
