@@ -514,9 +514,7 @@ def _score_candidate(
     like_pct = compute_empirical_percentile(like_rate, snapshot.sorted_like_rates)
     healthy_pct = compute_empirical_percentile(k_sat, snapshot.sorted_healthy_convo)
 
-    hide_norm = normalize_absolute_penalty(
-        rate=hide_rate, mu=snapshot.mu_hide, limit=hide_limit
-    )
+    hide_norm = normalize_absolute_penalty(rate=hide_rate, mu=snapshot.mu_hide, limit=hide_limit)
     report_norm = normalize_absolute_penalty(
         rate=report_rate, mu=snapshot.mu_report, limit=report_limit
     )
@@ -563,7 +561,7 @@ def _sort_key_for_breakdown(
 ) -> tuple:
     is_positive = 1 if bd.raw_score > 0.0 else 0
     if is_positive:
-        effective = bd.base_score * (AUTHOR_REPEAT_GAMMA ** author_count) * hashtag_penalty
+        effective = bd.base_score * (AUTHOR_REPEAT_GAMMA**author_count) * hashtag_penalty
     else:
         effective = 0.0
     return (is_positive, effective, bd.freshness_factor, bd.affinity, str(bd.post_id))
@@ -606,10 +604,8 @@ def _select_next_best(
         if is_cold_start_no_prefs and bd.matched_hashtag:
             h_cnt = hashtag_counts.get(bd.matched_hashtag, 0)
             if h_cnt > 0:
-                hashtag_penalty = 0.5 ** h_cnt
-        key = _sort_key_for_breakdown(
-            bd, author_count=cnt, hashtag_penalty=hashtag_penalty
-        )
+                hashtag_penalty = 0.5**h_cnt
+        key = _sort_key_for_breakdown(bd, author_count=cnt, hashtag_penalty=hashtag_penalty)
         if best_key is None or key > best_key:
             best_key = key
             best = bd
@@ -632,11 +628,7 @@ def rank_for_you_detailed(
     e retorna os itens skeleton junto com a decomposição completa de scores.
     """
     ref_now = now or timezone.now()
-    target_limit = (
-        min(pool_limit, FOR_YOU_SESSION_POOL_SIZE)
-        if pool_limit is not None
-        else limit
-    )
+    target_limit = min(pool_limit, FOR_YOU_SESSION_POOL_SIZE) if pool_limit is not None else limit
     if target_limit <= 0:
         return RankingResult(items=[], is_opted_out=False)
 
@@ -723,9 +715,7 @@ def rank_for_you_detailed(
                 new_author_pool.append(bd)
 
     # Estágio 4: Seleção com cota de exploração (<=10%), mix ~50/50, teto 2/autor e gamma^(n-1)
-    is_cold_no_prefs = (
-        ctx.is_cold_start and not ctx.preferred_hashtags and not ctx.engaged_hashtags
-    )
+    is_cold_no_prefs = ctx.is_cold_start and not ctx.preferred_hashtags and not ctx.engaged_hashtags
     selected: list[SkeletonItem] = []
     selected_ids: set[uuid.UUID] = set()
     author_counts: dict[uuid.UUID, int] = {}
@@ -740,9 +730,9 @@ def rank_for_you_detailed(
         if is_cold_no_prefs and bd.matched_hashtag:
             h_cnt = hashtag_counts.get(bd.matched_hashtag, 0)
             if h_cnt > 0:
-                hashtag_penalty = 0.5 ** h_cnt
+                hashtag_penalty = 0.5**h_cnt
         eff_score = (
-            bd.base_score * (AUTHOR_REPEAT_GAMMA ** cnt) * hashtag_penalty
+            bd.base_score * (AUTHOR_REPEAT_GAMMA**cnt) * hashtag_penalty
             if bd.raw_score > 0.0
             else 0.0
         )

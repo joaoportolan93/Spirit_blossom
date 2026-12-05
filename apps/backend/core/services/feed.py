@@ -136,9 +136,7 @@ def invalidate_user_feed_cache(user_id) -> int:
         return new_ver
 
 
-def _get_hidden_post_ids(
-    user, candidate_ids: Optional[list[uuid.UUID]] = None
-) -> set[uuid.UUID]:
+def _get_hidden_post_ids(user, candidate_ids: Optional[list[uuid.UUID]] = None) -> set[uuid.UUID]:
     qs = FeedFeedback.objects.filter(
         user=user,
         feedback_type=FeedFeedback.FeedbackType.HIDE_POST,
@@ -269,9 +267,7 @@ def get_for_you_feed(*, user, cursor: str | None = None, limit: int = 20) -> dic
                 rust_qs = visible_feed_posts_for(user).exclude(id__in=seen_subq)
                 if hidden_ids:
                     rust_qs = rust_qs.exclude(id__in=hidden_ids)
-                candidates_for_rust = list(
-                    rust_qs.order_by("-id")[: FOR_YOU_SESSION_POOL_SIZE * 4]
-                )
+                candidates_for_rust = list(rust_qs.order_by("-id")[: FOR_YOU_SESSION_POOL_SIZE * 4])
 
             rust_items = fetch_for_you_from_rust(
                 user=user,
@@ -374,9 +370,7 @@ def get_for_you_feed(*, user, cursor: str | None = None, limit: int = 20) -> dic
         return {"items": [], "next_cursor": None}
 
     visible_ids = set(
-        visible_feed_posts_for(user)
-        .filter(id__in=tail_uuids)
-        .values_list("id", flat=True)
+        visible_feed_posts_for(user).filter(id__in=tail_uuids).values_list("id", flat=True)
     )
     hidden_ids = _get_hidden_post_ids(user, tail_uuids)
 
@@ -590,16 +584,13 @@ def record_feed_impressions(*, user, items: list[dict[str, Any]]) -> int:
         return 0
 
     visible_ids = set(
-        visible_feed_posts_for(user)
-        .filter(id__in=candidate_ids)
-        .values_list("id", flat=True)
+        visible_feed_posts_for(user).filter(id__in=candidate_ids).values_list("id", flat=True)
     )
 
     ctrl_cache = cache.get(_user_feed_control_key(user.id))
     ctrl_post_ids: set[str] = set()
-    if (
-        isinstance(ctrl_cache, dict)
-        and ctrl_cache.get("version") == _get_user_feed_version(user.id)
+    if isinstance(ctrl_cache, dict) and ctrl_cache.get("version") == _get_user_feed_version(
+        user.id
     ):
         ctrl_post_ids = {str(p) for p in (ctrl_cache.get("post_ids") or ())}
 
@@ -618,10 +609,7 @@ def record_feed_impressions(*, user, items: list[dict[str, Any]]) -> int:
             position = 0
         qualified = bool(item.get("qualified", True))
         # A marcação de grupo de controle é definida exclusivamente no servidor.
-        is_control = (
-            source == PostImpression.Source.FOR_YOU
-            and str(pid) in ctrl_post_ids
-        )
+        is_control = source == PostImpression.Source.FOR_YOU and str(pid) in ctrl_post_ids
         objs.append(
             PostImpression(
                 user=user,

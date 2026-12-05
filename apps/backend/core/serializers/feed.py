@@ -72,9 +72,7 @@ class FeedFeedbackCreateSerializer(serializers.Serializer):
             # MORE_HASHTAG / LESS_HASHTAG
             norm = normalize_hashtag(value)
             if not norm or any(c.isspace() for c in norm):
-                raise serializers.ValidationError(
-                    {"value": _("Hashtag inválida.")}
-                )
+                raise serializers.ValidationError({"value": _("Hashtag inválida.")})
             attrs["value"] = norm
 
         return attrs

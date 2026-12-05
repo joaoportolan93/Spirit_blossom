@@ -72,9 +72,7 @@ class FeedFeedback(models.Model):
         super().clean()
         self.value = self._normalized_value()
         if not self.value:
-            raise ValidationError(
-                {"value": _("O valor do feedback não pode ficar vazio.")}
-            )
+            raise ValidationError({"value": _("O valor do feedback não pode ficar vazio.")})
 
     def save(self, *args, **kwargs):
         self.value = self._normalized_value()

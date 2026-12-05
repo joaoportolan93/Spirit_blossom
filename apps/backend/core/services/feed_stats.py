@@ -339,9 +339,7 @@ def build_reference_snapshot(
         if extra_posts is not None:
             missing_ids = list(
                 dict.fromkeys(
-                    ep.id
-                    for ep in extra_posts
-                    if ep.id not in base_snapshot.counts_by_post
+                    ep.id for ep in extra_posts if ep.id not in base_snapshot.counts_by_post
                 )
             )
             if missing_ids:

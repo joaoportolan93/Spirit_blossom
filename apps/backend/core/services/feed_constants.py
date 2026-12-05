@@ -115,9 +115,7 @@ def _read_int_setting(name: str, env_name: str, fallback: int) -> int:
 def get_internal_abuse_thresholds() -> InternalAbuseThresholds:
     """Lê limiares internos de settings/env com fallbacks operacionais seguros."""
     return InternalAbuseThresholds(
-        hide_rate_limit=_read_float_setting(
-            "FEED_HIDE_RATE_LIMIT", "FEED_HIDE_RATE_LIMIT", 0.05
-        ),
+        hide_rate_limit=_read_float_setting("FEED_HIDE_RATE_LIMIT", "FEED_HIDE_RATE_LIMIT", 0.05),
         report_rate_limit=_read_float_setting(
             "FEED_REPORT_RATE_LIMIT", "FEED_REPORT_RATE_LIMIT", 0.02
         ),

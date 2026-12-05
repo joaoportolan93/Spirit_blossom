@@ -145,7 +145,9 @@ class TestR1SnapshotCacheAndRanker:
         PostBookmark.objects.create(user=_age_user(UserFactory(), days=20), post=p_public)
 
         # Post de 10 dias atrás (fora da janela 7d) e post privado (fora do público)
-        p_old = _age_post(PostFactory(author=pub_author, visibility=Post.Visibility.PUBLIC), days=10)
+        p_old = _age_post(
+            PostFactory(author=pub_author, visibility=Post.Visibility.PUBLIC), days=10
+        )
         p_priv = PostFactory(author=priv_author, visibility=Post.Visibility.PUBLIC)
 
         for _ in range(2):
@@ -360,7 +362,9 @@ class TestR3RustClientAndCircuitBreaker:
             return resp
 
         with patch("core.services.feed_client.cache.set", wraps=cache.set) as spy_cache_set:
-            with patch("core.services.feed_client.requests.post", side_effect=_fake_post) as mock_post:
+            with patch(
+                "core.services.feed_client.requests.post", side_effect=_fake_post
+            ) as mock_post:
                 res1 = fetch_for_you_from_rust(user=user, candidates=[post], limit=20)
                 res2 = fetch_for_you_from_rust(user=user, candidates=[post], limit=20)
 
@@ -373,7 +377,9 @@ class TestR3RustClientAndCircuitBreaker:
         assert cb_set_calls[0].args[2] == FEED_SERVICE_CB_TTL_SECONDS
 
     @override_settings(FEED_SERVICE_URL="http://feed.local:3000")
-    def test_orquestracao_filtra_visibilidade_e_hide_mesmo_quando_rust_retorna_posts_proibidos(self):
+    def test_orquestracao_filtra_visibilidade_e_hide_mesmo_quando_rust_retorna_posts_proibidos(
+        self,
+    ):
         viewer = _age_user(UserFactory(), days=40)
         _enable_rust_flag(enabled=True)
 
@@ -480,7 +486,9 @@ class TestR3RustClientAndCircuitBreaker:
             "core.services.feed_client.requests.post",
             side_effect=requests.ConnectionError("conn refused"),
         ):
-            assert fetch_for_you_from_rust(user=user, candidates=[{"post_id": pid}], limit=10) is None
+            assert (
+                fetch_for_you_from_rust(user=user, candidates=[{"post_id": pid}], limit=10) is None
+            )
         assert bool(cache.get(FEED_SERVICE_CB_KEY)) is True
 
 
@@ -751,7 +759,9 @@ class TestForYouFeedEndpoint:
         jsonschema.validate(instance=data, schema=_load_feed_schema())
         assert "is_control" not in data
         assert [item["post_id"] for item in data["items"]] == [str(p2.id), str(p1.id)]
-        assert all(item["reason"] == "explore" and "is_control" not in item for item in data["items"])
+        assert all(
+            item["reason"] == "explore" and "is_control" not in item for item in data["items"]
+        )
 
     def test_opt_out_d1_cronologico_nao_chama_ranker_nem_rust_e_pagina_com_cursor(self):
         viewer = _age_user(UserFactory(), days=60)
@@ -1191,7 +1201,9 @@ class TestFeedImpressionsEndpoint:
         r_empty = client.post("/api/feed/impressions/", {"items": []}, format="json")
         assert r_empty.status_code == status.HTTP_400_BAD_REQUEST
 
-        oversized = [{"post_id": str(post.id), "position": i} for i in range(MAX_IMPRESSIONS_BATCH + 1)]
+        oversized = [
+            {"post_id": str(post.id), "position": i} for i in range(MAX_IMPRESSIONS_BATCH + 1)
+        ]
         r_over = client.post("/api/feed/impressions/", {"items": oversized}, format="json")
         assert r_over.status_code == status.HTTP_400_BAD_REQUEST
         assert PostImpression.objects.filter(user=viewer).count() == 0
@@ -1225,7 +1237,9 @@ class TestFeedImpressionsEndpoint:
         )
         assert resp.status_code == status.HTTP_201_CREATED
         assert resp.json() == {"recorded": 1}
-        recorded_ids = list(PostImpression.objects.filter(user=viewer).values_list("post_id", flat=True))
+        recorded_ids = list(
+            PostImpression.objects.filter(user=viewer).values_list("post_id", flat=True)
+        )
         assert recorded_ids == [ok_post.id]
 
     def test_opt_out_lgpd_nao_grava_impressoes(self):
