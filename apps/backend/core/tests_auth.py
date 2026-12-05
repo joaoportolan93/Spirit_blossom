@@ -478,6 +478,7 @@ class TestAllRoutesRequireAuthenticationForAnonymous:
         "/api/auth/google/complete/",
         "/api/health/",
         "/api/feature-flags/",
+        "/api/feed/transparency/",
     }
 
     def _extract_routes(self, patterns, prefix=""):

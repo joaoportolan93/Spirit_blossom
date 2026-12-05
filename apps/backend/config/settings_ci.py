@@ -31,6 +31,8 @@ REST_FRAMEWORK = {
         "export_data": "10000/minute",
         "delete_account": "10000/minute",
         "device_registration": "10000/minute",
+        "feed_feedback": "10000/minute",
+        "feed_impressions": "10000/minute",
     },
 }
 

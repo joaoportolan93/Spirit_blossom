@@ -34,7 +34,15 @@ from core.views.auth import (
     UserSettingsView,
 )
 from core.views.feature_flags import FeatureFlagsView
-from core.views.feed import ExploreFeedView, FollowingFeedView
+from core.views.feed import (
+    ExploreFeedView,
+    FeedFeedbackDetailView,
+    FeedFeedbackListCreateView,
+    FeedImpressionsView,
+    FeedTransparencyView,
+    FollowingFeedView,
+    ForYouFeedView,
+)
 from core.views.notifications import (
     NotificationListView,
     NotificationMarkReadView,
@@ -166,6 +174,11 @@ hashtags_patterns = [
 feed_patterns = [
     path("following/", FollowingFeedView.as_view(), name="following_feed"),
     path("explore/", ExploreFeedView.as_view(), name="explore_feed"),
+    path("for-you/", ForYouFeedView.as_view(), name="for_you_feed"),
+    path("feedback/", FeedFeedbackListCreateView.as_view(), name="feed_feedback"),
+    path("feedback/<uuid:pk>/", FeedFeedbackDetailView.as_view(), name="feed_feedback_detail"),
+    path("impressions/", FeedImpressionsView.as_view(), name="feed_impressions"),
+    path("transparency/", FeedTransparencyView.as_view(), name="feed_transparency"),
 ]
 
 notifications_patterns = [

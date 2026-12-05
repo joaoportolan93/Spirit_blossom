@@ -45,3 +45,15 @@ class DeviceRegistrationRateThrottle(UserRateThrottle):
     """20 registros de dispositivo push por hora por usuário (Onda 7a)."""
 
     scope = "device_registration"
+
+
+class FeedFeedbackRateThrottle(UserRateThrottle):
+    """60 operações de feedback no feed por minuto por usuário (Wave 11b)."""
+
+    scope = "feed_feedback"
+
+
+class FeedImpressionsRateThrottle(UserRateThrottle):
+    """120 envios de impressões em lote por minuto por usuário (Wave 11b)."""
+
+    scope = "feed_impressions"

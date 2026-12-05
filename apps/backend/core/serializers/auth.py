@@ -376,6 +376,8 @@ class UserSettingsSerializer(serializers.ModelSerializer):
             "notify_mentions",
             "theme",
             "language",
+            "algorithmic_feed_enabled",
+            "preferred_hashtags",
             "terms_accepted_at",
         )
         read_only_fields = ("created_at", "terms_accepted_at")
@@ -405,6 +407,33 @@ class UserSettingsUpdateSerializer(serializers.Serializer):
     notify_mentions = serializers.BooleanField(required=False)
     theme = serializers.ChoiceField(choices=UserProfile.Theme.choices, required=False)
     language = serializers.ChoiceField(choices=UserProfile.Language.choices, required=False)
+    algorithmic_feed_enabled = serializers.BooleanField(required=False)
+    preferred_hashtags = serializers.ListField(
+        child=serializers.CharField(allow_blank=True, max_length=100),
+        required=False,
+        allow_empty=True,
+    )
+
+    def validate_preferred_hashtags(self, value):
+        from core.services.feed import normalize_hashtag
+        from core.services.feed_constants import MAX_PREFERRED_HASHTAGS
+
+        normalized = []
+        seen = set()
+        for item in value:
+            tag = normalize_hashtag(item)
+            if not tag:
+                continue
+            if any(c.isspace() for c in tag):
+                raise serializers.ValidationError(_("Hashtags não podem conter espaços."))
+            if tag not in seen:
+                seen.add(tag)
+                normalized.append(tag)
+        if len(normalized) > MAX_PREFERRED_HASHTAGS:
+            raise serializers.ValidationError(
+                _(f"Máximo de {MAX_PREFERRED_HASHTAGS} hashtags preferidas.")
+            )
+        return normalized
 
     def validate_username(self, value):
         user = self.context["request"].user
@@ -505,5 +534,24 @@ class UserSettingsUpdateSerializer(serializers.Serializer):
             if field in validated_data:
                 setattr(instance, field, validated_data[field])
 
+        feed_prefs_changed = False
+        if "algorithmic_feed_enabled" in validated_data:
+            new_enabled = validated_data["algorithmic_feed_enabled"]
+            if new_enabled != instance.algorithmic_feed_enabled:
+                instance.algorithmic_feed_enabled = new_enabled
+                feed_prefs_changed = True
+
+        if "preferred_hashtags" in validated_data:
+            new_tags = validated_data["preferred_hashtags"]
+            if list(instance.preferred_hashtags or []) != new_tags:
+                instance.preferred_hashtags = new_tags
+                feed_prefs_changed = True
+
         instance.save()
+
+        if feed_prefs_changed:
+            from core.services.feed import invalidate_user_feed_cache
+
+            invalidate_user_feed_cache(user.id)
+
         return instance
