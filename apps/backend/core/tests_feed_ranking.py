@@ -71,9 +71,7 @@ def _age_user(user, days: int):
 
 def _age_post(post, hours: float):
     """Ajusta created_at do post para simular idade."""
-    Post.objects.filter(pk=post.pk).update(
-        created_at=timezone.now() - timedelta(hours=hours)
-    )
+    Post.objects.filter(pk=post.pk).update(created_at=timezone.now() - timedelta(hours=hours))
     post.refresh_from_db()
     return post
 
@@ -377,9 +375,7 @@ class TestDiversityMixQuotasAndTieBreak:
         FollowFactory(follower=viewer, followed=prolific)
         FollowFactory(follower=viewer, followed=other)
 
-        p_prolific = [
-            _age_post(PostFactory(author=prolific), hours=1 + i) for i in range(5)
-        ]
+        p_prolific = [_age_post(PostFactory(author=prolific), hours=1 + i) for i in range(5)]
         p_other = _age_post(PostFactory(author=other), hours=2)
 
         for p in p_prolific:
@@ -504,7 +500,9 @@ class TestDiversityMixQuotasAndTieBreak:
         PostEmbedding.objects.create(post=p_seed, vector_bytes=_make_vector_bytes([1.0, 0.0, 0.0]))
 
         p_match = PostFactory(author=a_match)
-        PostEmbedding.objects.create(post=p_match, vector_bytes=_make_vector_bytes([0.95, 0.05, 0.0]))
+        PostEmbedding.objects.create(
+            post=p_match, vector_bytes=_make_vector_bytes([0.95, 0.05, 0.0])
+        )
 
         p_diff = PostFactory(author=a_diff)
         PostEmbedding.objects.create(post=p_diff, vector_bytes=_make_vector_bytes([0.0, 1.0, 0.0]))

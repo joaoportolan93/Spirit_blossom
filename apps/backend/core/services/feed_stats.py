@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Callable, Iterable, Optional, Sequence
 
+from django.core.cache import cache
 from django.db.models import Count
 from django.utils import timezone
 
@@ -29,6 +30,8 @@ from core.services.feed_constants import (
     HEALTHY_CONVO_MIN_ACCOUNT_AGE_DAYS,
     REFERENCE_WINDOW_DAYS,
     SMOOTHING_ALPHA,
+    SNAPSHOT_CACHE_KEY,
+    SNAPSHOT_CACHE_TTL_SECONDS,
     get_internal_abuse_thresholds,
 )
 from core.utils.visibility import public_reference_posts_since
@@ -240,51 +243,13 @@ def _collect_signal_counts(
     return counts
 
 
-def build_reference_snapshot(
+def _build_snapshot_metrics(
     *,
-    posts: Optional[Iterable[Post]] = None,
-    extra_posts: Optional[Iterable[Post]] = None,
-    now: Optional[datetime] = None,
-    window_days: int = REFERENCE_WINDOW_DAYS,
-    comment_counts_provider: Optional[
-        Callable[[Sequence[uuid.UUID], datetime], dict[uuid.UUID, int]]
-    ] = None,
+    window_days: int,
+    ref_now: datetime,
+    ref_posts: Sequence[Post],
+    counts_by_post: dict[uuid.UUID, PostSignalCounts],
 ) -> ReferenceSnapshot:
-    """
-    Constrói o snapshot de referência (taxas médias mu e populações para percentis)
-    sobre posts ativos dos últimos `window_days` dias, garantindo também contagens
-    para `extra_posts` (ex.: candidatos in-network ou da janela estendida de 14d).
-    """
-    ref_now = now or timezone.now()
-    window_cutoff = ref_now - timedelta(days=window_days)
-
-    if posts is None:
-        ref_posts = list(public_reference_posts_since(window_cutoff))
-        base_posts = ref_posts
-    else:
-        base_posts = list(posts)
-        ref_posts = [p for p in base_posts if p.created_at >= window_cutoff]
-        if not ref_posts:
-            ref_posts = base_posts
-
-    seen_ids = {p.id for p in base_posts}
-    all_posts = list(base_posts)
-    if extra_posts is not None:
-        for ep in extra_posts:
-            if ep.id not in seen_ids:
-                seen_ids.add(ep.id)
-                all_posts.append(ep)
-
-    if not ref_posts and all_posts:
-        ref_posts = all_posts
-
-    all_ids = [p.id for p in all_posts]
-    counts_by_post = _collect_signal_counts(
-        all_ids,
-        now=ref_now,
-        comment_counts_provider=comment_counts_provider,
-    )
-
     ref_counts = [counts_by_post[p.id] for p in ref_posts if p.id in counts_by_post]
     total_impressions = sum(c.qualified_impressions for c in ref_counts)
 
@@ -323,5 +288,111 @@ def build_reference_snapshot(
         sorted_save_rates=tuple(save_rates),
         sorted_like_rates=tuple(like_rates),
         sorted_healthy_convo=tuple(healthy_sorted),
+        counts_by_post=counts_by_post,
+    )
+
+
+def build_reference_snapshot(
+    *,
+    posts: Optional[Iterable[Post]] = None,
+    extra_posts: Optional[Iterable[Post]] = None,
+    now: Optional[datetime] = None,
+    window_days: int = REFERENCE_WINDOW_DAYS,
+    comment_counts_provider: Optional[
+        Callable[[Sequence[uuid.UUID], datetime], dict[uuid.UUID, int]]
+    ] = None,
+    use_cache: bool = False,
+) -> ReferenceSnapshot:
+    """
+    Constrói o snapshot de referência (taxas médias mu e populações para percentis)
+    sobre posts ativos dos últimos `window_days` dias, garantindo também contagens
+    para `extra_posts` (ex.: candidatos in-network ou da janela estendida de 14d).
+    Quando `use_cache=True` (e sem `posts`/`comment_counts_provider`), reutiliza o
+    snapshot base público de 7d em cache por 600s e coleta sinais incrementalmente
+    apenas para IDs de `extra_posts` ausentes no snapshot cacheado.
+    """
+    ref_now = now or timezone.now()
+    window_cutoff = ref_now - timedelta(days=window_days)
+
+    if posts is None and use_cache and comment_counts_provider is None:
+        cache_key = (
+            SNAPSHOT_CACHE_KEY
+            if window_days == REFERENCE_WINDOW_DAYS
+            else f"{SNAPSHOT_CACHE_KEY}:{window_days}"
+        )
+        base_snapshot = cache.get(cache_key)
+        if base_snapshot is None:
+            ref_posts = list(public_reference_posts_since(window_cutoff))
+            base_counts = _collect_signal_counts(
+                [p.id for p in ref_posts],
+                now=ref_now,
+                comment_counts_provider=None,
+            )
+            base_snapshot = _build_snapshot_metrics(
+                window_days=window_days,
+                ref_now=ref_now,
+                ref_posts=ref_posts,
+                counts_by_post=base_counts,
+            )
+            cache.set(cache_key, base_snapshot, SNAPSHOT_CACHE_TTL_SECONDS)
+
+        if extra_posts is not None:
+            missing_ids = list(
+                dict.fromkeys(
+                    ep.id for ep in extra_posts if ep.id not in base_snapshot.counts_by_post
+                )
+            )
+            if missing_ids:
+                missing_counts = _collect_signal_counts(
+                    missing_ids,
+                    now=ref_now,
+                    comment_counts_provider=None,
+                )
+                return ReferenceSnapshot(
+                    window_days=base_snapshot.window_days,
+                    computed_at=base_snapshot.computed_at,
+                    mu_save=base_snapshot.mu_save,
+                    mu_like=base_snapshot.mu_like,
+                    mu_healthy_convo=base_snapshot.mu_healthy_convo,
+                    mu_hide=base_snapshot.mu_hide,
+                    mu_report=base_snapshot.mu_report,
+                    sorted_save_rates=base_snapshot.sorted_save_rates,
+                    sorted_like_rates=base_snapshot.sorted_like_rates,
+                    sorted_healthy_convo=base_snapshot.sorted_healthy_convo,
+                    counts_by_post={**base_snapshot.counts_by_post, **missing_counts},
+                )
+        return base_snapshot
+
+    if posts is None:
+        ref_posts = list(public_reference_posts_since(window_cutoff))
+        base_posts = ref_posts
+    else:
+        base_posts = list(posts)
+        ref_posts = [p for p in base_posts if p.created_at >= window_cutoff]
+        if not ref_posts:
+            ref_posts = base_posts
+
+    seen_ids = {p.id for p in base_posts}
+    all_posts = list(base_posts)
+    if extra_posts is not None:
+        for ep in extra_posts:
+            if ep.id not in seen_ids:
+                seen_ids.add(ep.id)
+                all_posts.append(ep)
+
+    if not ref_posts and all_posts:
+        ref_posts = all_posts
+
+    all_ids = [p.id for p in all_posts]
+    counts_by_post = _collect_signal_counts(
+        all_ids,
+        now=ref_now,
+        comment_counts_provider=comment_counts_provider,
+    )
+
+    return _build_snapshot_metrics(
+        window_days=window_days,
+        ref_now=ref_now,
+        ref_posts=ref_posts,
         counts_by_post=counts_by_post,
     )

@@ -50,6 +50,18 @@ USER_AFFINITY_WINDOW_DAYS = 30
 MAX_EXPLANATION_LENGTH = 64
 MAX_HASHTAG_EXPLANATION_LENGTH = 50
 
+# Cache, sessão, circuit breaker e limites operacionais (Wave 11b)
+SNAPSHOT_CACHE_KEY = "feed:reference_snapshot:v1"
+SNAPSHOT_CACHE_TTL_SECONDS = 600
+FOR_YOU_SESSION_TTL_SECONDS = 600
+FOR_YOU_SESSION_POOL_SIZE = 100
+CONTROL_SLICE_RATIO = 0.02
+FEED_SERVICE_TIMEOUT_SECONDS = 0.15
+FEED_SERVICE_CB_KEY = "feed:rust_cb_open"
+FEED_SERVICE_CB_TTL_SECONDS = 60
+MAX_PREFERRED_HASHTAGS = 20
+MAX_IMPRESSIONS_BATCH = 50
+
 
 @dataclass(frozen=True)
 class InternalAbuseThresholds:
@@ -103,9 +115,7 @@ def _read_int_setting(name: str, env_name: str, fallback: int) -> int:
 def get_internal_abuse_thresholds() -> InternalAbuseThresholds:
     """Lê limiares internos de settings/env com fallbacks operacionais seguros."""
     return InternalAbuseThresholds(
-        hide_rate_limit=_read_float_setting(
-            "FEED_HIDE_RATE_LIMIT", "FEED_HIDE_RATE_LIMIT", 0.05
-        ),
+        hide_rate_limit=_read_float_setting("FEED_HIDE_RATE_LIMIT", "FEED_HIDE_RATE_LIMIT", 0.05),
         report_rate_limit=_read_float_setting(
             "FEED_REPORT_RATE_LIMIT", "FEED_REPORT_RATE_LIMIT", 0.02
         ),

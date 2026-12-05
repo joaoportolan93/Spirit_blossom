@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from core.models import Block, Follow, Mute, UserProfile
+from core.services.feed import invalidate_user_feed_cache
 from core.utils.visibility import (
     can_view_profile,
     get_profile_counters,
@@ -134,6 +135,8 @@ def block_user(*, blocker, target_user) -> Tuple[Block, bool]:
             decrement_post_comments_count(c.post_id)
             increment_post_hidden_comments_count(c.post_id)
 
+    invalidate_user_feed_cache(blocker.id)
+    invalidate_user_feed_cache(target_user.id)
     return block, created
 
 
@@ -175,6 +178,9 @@ def unblock_user(*, blocker, target_user) -> bool:
             increment_post_comments_count(c.post_id)
             decrement_post_hidden_comments_count(c.post_id)
 
+        invalidate_user_feed_cache(blocker.id)
+        invalidate_user_feed_cache(target_user.id)
+
     return bool(deleted_count)
 
 
@@ -186,6 +192,7 @@ def mute_user(*, muter, target_user) -> Tuple[Mute, bool]:
         muter=muter,
         muted=target_user,
     )
+    invalidate_user_feed_cache(muter.id)
     return mute, created
 
 
@@ -195,6 +202,8 @@ def unmute_user(*, muter, target_user) -> bool:
         muter=muter,
         muted=target_user,
     ).delete()
+    if deleted > 0:
+        invalidate_user_feed_cache(muter.id)
     return bool(deleted)
 
 

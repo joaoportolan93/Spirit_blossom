@@ -35,6 +35,7 @@ from core.services.feed_constants import (
     AUTHOR_REPEAT_GAMMA,
     CANDIDATE_WINDOW_DAYS,
     COLD_START_ENGAGEMENT_THRESHOLD,
+    FOR_YOU_SESSION_POOL_SIZE,
     IN_NETWORK_SHARE,
     LESS_AUTHOR_HALFLIFE_DAYS,
     LESS_AUTHOR_MAX_AGE_DAYS,
@@ -513,9 +514,7 @@ def _score_candidate(
     like_pct = compute_empirical_percentile(like_rate, snapshot.sorted_like_rates)
     healthy_pct = compute_empirical_percentile(k_sat, snapshot.sorted_healthy_convo)
 
-    hide_norm = normalize_absolute_penalty(
-        rate=hide_rate, mu=snapshot.mu_hide, limit=hide_limit
-    )
+    hide_norm = normalize_absolute_penalty(rate=hide_rate, mu=snapshot.mu_hide, limit=hide_limit)
     report_norm = normalize_absolute_penalty(
         rate=report_rate, mu=snapshot.mu_report, limit=report_limit
     )
@@ -562,7 +561,7 @@ def _sort_key_for_breakdown(
 ) -> tuple:
     is_positive = 1 if bd.raw_score > 0.0 else 0
     if is_positive:
-        effective = bd.base_score * (AUTHOR_REPEAT_GAMMA ** author_count) * hashtag_penalty
+        effective = bd.base_score * (AUTHOR_REPEAT_GAMMA**author_count) * hashtag_penalty
     else:
         effective = 0.0
     return (is_positive, effective, bd.freshness_factor, bd.affinity, str(bd.post_id))
@@ -605,10 +604,8 @@ def _select_next_best(
         if is_cold_start_no_prefs and bd.matched_hashtag:
             h_cnt = hashtag_counts.get(bd.matched_hashtag, 0)
             if h_cnt > 0:
-                hashtag_penalty = 0.5 ** h_cnt
-        key = _sort_key_for_breakdown(
-            bd, author_count=cnt, hashtag_penalty=hashtag_penalty
-        )
+                hashtag_penalty = 0.5**h_cnt
+        key = _sort_key_for_breakdown(bd, author_count=cnt, hashtag_penalty=hashtag_penalty)
         if best_key is None or key > best_key:
             best_key = key
             best = bd
@@ -619,17 +616,20 @@ def rank_for_you_detailed(
     *,
     user,
     limit: int = 20,
+    pool_limit: Optional[int] = None,
     now: Optional[datetime] = None,
     comment_counts_provider: Optional[
         Callable[[Sequence[uuid.UUID], datetime], dict[uuid.UUID, int]]
     ] = None,
+    use_snapshot_cache: bool = False,
 ) -> RankingResult:
     """
     Executa o pipeline completo do motor ético "Para Você" (Rev 3 — Caminho A)
     e retorna os itens skeleton junto com a decomposição completa de scores.
     """
     ref_now = now or timezone.now()
-    if limit <= 0:
+    target_limit = min(pool_limit, FOR_YOU_SESSION_POOL_SIZE) if pool_limit is not None else limit
+    if target_limit <= 0:
         return RankingResult(items=[], is_opted_out=False)
 
     ctx = build_user_feed_context(user=user, now=ref_now)
@@ -650,7 +650,7 @@ def rank_for_you_detailed(
     if excluded_ids:
         candidates_qs = candidates_qs.exclude(id__in=excluded_ids)
 
-    candidates = list(candidates_qs.order_by("-id")[: max(limit * 10, 200)])
+    candidates = list(candidates_qs.order_by("-id")[: max(target_limit * 10, 200)])
     if not candidates:
         return RankingResult(items=[], is_opted_out=False, is_cold_start=ctx.is_cold_start)
 
@@ -670,6 +670,7 @@ def rank_for_you_detailed(
         extra_posts=candidates,
         now=ref_now,
         comment_counts_provider=comment_counts_provider,
+        use_cache=use_snapshot_cache,
     )
 
     thresholds = get_internal_abuse_thresholds()
@@ -706,7 +707,7 @@ def rank_for_you_detailed(
         breakdowns[post.id] = bd
         if in_network:
             in_pool.append(bd)
-        else:
+        elif not (bd.hide_norm >= 1.0 and bd.report_norm >= 1.0):
             out_pool.append(bd)
             if is_new_author and (
                 bd.raw_score > 0.0 or (bd.hide_norm == 0.0 and bd.report_norm == 0.0)
@@ -714,9 +715,7 @@ def rank_for_you_detailed(
                 new_author_pool.append(bd)
 
     # Estágio 4: Seleção com cota de exploração (<=10%), mix ~50/50, teto 2/autor e gamma^(n-1)
-    is_cold_no_prefs = (
-        ctx.is_cold_start and not ctx.preferred_hashtags and not ctx.engaged_hashtags
-    )
+    is_cold_no_prefs = ctx.is_cold_start and not ctx.preferred_hashtags and not ctx.engaged_hashtags
     selected: list[SkeletonItem] = []
     selected_ids: set[uuid.UUID] = set()
     author_counts: dict[uuid.UUID, int] = {}
@@ -731,9 +730,9 @@ def rank_for_you_detailed(
         if is_cold_no_prefs and bd.matched_hashtag:
             h_cnt = hashtag_counts.get(bd.matched_hashtag, 0)
             if h_cnt > 0:
-                hashtag_penalty = 0.5 ** h_cnt
+                hashtag_penalty = 0.5**h_cnt
         eff_score = (
-            bd.base_score * (AUTHOR_REPEAT_GAMMA ** cnt) * hashtag_penalty
+            bd.base_score * (AUTHOR_REPEAT_GAMMA**cnt) * hashtag_penalty
             if bd.raw_score > 0.0
             else 0.0
         )
@@ -753,10 +752,10 @@ def rank_for_you_detailed(
             hashtag_counts[bd.matched_hashtag] = hashtag_counts.get(bd.matched_hashtag, 0) + 1
 
     # 4a. Cota de exploração de autores novos (<= 10% da página efetiva)
-    effective_limit = min(limit, len(candidates))
+    effective_limit = min(target_limit, len(candidates))
     max_exploration = math.floor(effective_limit * NEW_AUTHOR_EXPLORATION_SHARE)
     exploration_used = 0
-    while exploration_used < max_exploration and len(selected) < limit:
+    while exploration_used < max_exploration and len(selected) < target_limit:
         pick = _select_next_best(
             pool=new_author_pool,
             selected_ids=selected_ids,
@@ -770,15 +769,15 @@ def rank_for_you_detailed(
         exploration_used += 1
 
     # 4b. Mix ~50/50 in-network / out-of-network nos slots restantes, com backfill gracioso
-    remaining_slots = limit - len(selected)
-    target_in = round(limit * IN_NETWORK_SHARE)
+    remaining_slots = target_limit - len(selected)
+    target_in = round(target_limit * IN_NETWORK_SHARE)
     target_out = remaining_slots - min(target_in, remaining_slots)
 
     in_used = 0
     out_used = 0
     prefer_in_next = True
 
-    while len(selected) < limit:
+    while len(selected) < target_limit:
         pick: Optional[ScoreBreakdown] = None
         if prefer_in_next:
             if in_used < target_in:

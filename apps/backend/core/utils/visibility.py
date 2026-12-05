@@ -92,17 +92,14 @@ def public_reference_posts_since(cutoff) -> QuerySet:
     Retorna publicações públicas ativas desde `cutoff` para cálculo de
     estatísticas agregadas de referência (sem exposição de conteúdo privado).
     """
-    return (
-        Post.objects.filter(
-            is_hidden=False,
-            visibility=Post.Visibility.PUBLIC,
-            author__is_active=True,
-            author__status="active",
-            author__profile__is_private=False,
-            created_at__gte=cutoff,
-        )
-        .exclude(expires_at__lte=timezone.now())
-    )
+    return Post.objects.filter(
+        is_hidden=False,
+        visibility=Post.Visibility.PUBLIC,
+        author__is_active=True,
+        author__status="active",
+        author__profile__is_private=False,
+        created_at__gte=cutoff,
+    ).exclude(expires_at__lte=timezone.now())
 
 
 def count_public_posts_by_authors(author_ids) -> Dict[Any, int]:

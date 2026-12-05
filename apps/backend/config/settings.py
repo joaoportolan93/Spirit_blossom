@@ -224,6 +224,8 @@ REST_FRAMEWORK = {
         "export_data": "3/hour",
         "delete_account": "3/hour",
         "device_registration": "20/hour",
+        "feed_feedback": "60/minute",
+        "feed_impressions": "120/minute",
     },
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.CursorPagination",
     "PAGE_SIZE": int(os.environ.get("FEED_DEFAULT_LIMIT", "20")),
