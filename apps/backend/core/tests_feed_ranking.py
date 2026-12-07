@@ -30,6 +30,7 @@ from core.models import (
     Post,
     PostBookmark,
     PostEmbedding,
+    PostLike,
     Report,
 )
 from core.services.feed_constants import (
@@ -568,3 +569,118 @@ class TestDiversityMixQuotasAndTieBreak:
         item = next(i for i in res.items if i.post_id == post.id)
         assert item.reason != "hashtag_affinity"
         assert item.explanation is None
+
+    def test_less_hashtag_bloqueia_sequestro_de_tag_positiva_e_saved_by_following(self):
+        now = timezone.now()
+        viewer = _age_user(UserFactory(), days=40)
+        viewer.profile.preferred_hashtags = ["arte"]
+        viewer.profile.save(update_fields=["preferred_hashtags"])
+
+        friend = _age_user(UserFactory(), days=40)
+        FollowFactory(follower=viewer, followed=friend)
+
+        # Viewer engajou bastante em #arte para reforçar engaged_hashtags["arte"]
+        calm_seed_author = _age_user(UserFactory(), days=40)
+        for _ in range(3):
+            p_eng = PostFactory(author=calm_seed_author)
+            _attach_tags(p_eng, "arte")
+            PostBookmark.objects.create(user=viewer, post=p_eng)
+            PostImpressionFactory(user=viewer, post=p_eng, created_at=now - timedelta(days=1))
+
+        FeedFeedbackFactory(
+            user=viewer,
+            post=None,
+            feedback_type=FeedFeedback.FeedbackType.LESS_HASHTAG,
+            value="politica",
+        )
+
+        out_a = _age_user(UserFactory(), days=40)
+        out_b = _age_user(UserFactory(), days=40)
+        out_c = _age_user(UserFactory(), days=40)
+
+        p_hijack = _age_post(
+            PostFactory(author=out_a, content_text="Briga #arte #politica"), hours=1
+        )
+        _attach_tags(p_hijack, "arte", "politica")
+
+        p_saved_pol = _age_post(
+            PostFactory(author=out_b, content_text="Salvo pelo amigo #politica"), hours=1
+        )
+        _attach_tags(p_saved_pol, "politica")
+        PostBookmark.objects.create(user=friend, post=p_saved_pol)
+
+        p_calm = _age_post(PostFactory(author=out_c, content_text="Pintura #arte"), hours=1)
+        _attach_tags(p_calm, "arte")
+
+        res = rank_for_you_detailed(user=viewer, now=now, limit=10)
+        ids = [i.post_id for i in res.items]
+
+        assert res.breakdowns[p_hijack.id].affinity == 0.0
+        assert res.breakdowns[p_hijack.id].matched_hashtag is None
+        assert res.breakdowns[p_saved_pol.id].affinity == 0.0
+        assert ids.index(p_calm.id) < ids.index(p_hijack.id)
+        assert ids.index(p_calm.id) < ids.index(p_saved_pol.id)
+        item_hijack = next(i for i in res.items if i.post_id == p_hijack.id)
+        item_saved = next(i for i in res.items if i.post_id == p_saved_pol.id)
+        assert item_hijack.reason == "recommended"
+        assert item_hijack.explanation is None
+        assert item_saved.reason == "recommended"
+
+    def test_contas_novas_nao_inflam_likes_saves_nem_impressoes_no_ranking(self):
+        now = timezone.now()
+        author = _age_user(UserFactory(), days=40)
+        post_new_only = PostFactory(author=author, visibility=Post.Visibility.PUBLIC)
+
+        for _ in range(8):
+            fresh = _age_user(UserFactory(), days=2)
+            PostImpressionFactory(user=fresh, post=post_new_only, qualified=True)
+            PostBookmark.objects.create(user=fresh, post=post_new_only)
+            PostLike.objects.create(user=fresh, post=post_new_only)
+
+        snapshot = build_reference_snapshot(posts=[post_new_only], now=now)
+        counts = snapshot.counts_by_post[post_new_only.id]
+        assert counts.qualified_impressions == 0
+        assert counts.saves == 0
+        assert counts.likes == 0
+
+    def test_cota_new_author_exclui_less_hashtag_e_less_author(self):
+        now = timezone.now()
+        viewer = _age_user(UserFactory(), days=60)
+        viewer.profile.preferred_hashtags = ["arte"]
+        viewer.profile.save(update_fields=["preferred_hashtags"])
+
+        # População madura saudável para preencher limit=10 sem precisar de backfill
+        for _ in range(10):
+            mature = _age_user(UserFactory(), days=60)
+            p_ok = _age_post(PostFactory(author=mature, visibility=Post.Visibility.PUBLIC), hours=2)
+            _attach_tags(p_ok, "arte")
+
+        new_disliked_tag = _age_user(UserFactory(), days=5)
+        p_new_tag = _age_post(
+            PostFactory(author=new_disliked_tag, visibility=Post.Visibility.PUBLIC), hours=1
+        )
+        _attach_tags(p_new_tag, "politica", "arte")
+
+        new_less_author = _age_user(UserFactory(), days=5)
+        p_new_author = _age_post(
+            PostFactory(author=new_less_author, visibility=Post.Visibility.PUBLIC), hours=1
+        )
+        _attach_tags(p_new_author, "arte")
+
+        FeedFeedbackFactory(
+            user=viewer,
+            post=None,
+            feedback_type=FeedFeedback.FeedbackType.LESS_HASHTAG,
+            value="politica",
+        )
+        FeedFeedbackFactory(
+            user=viewer,
+            post=None,
+            feedback_type=FeedFeedback.FeedbackType.LESS_AUTHOR,
+            value=str(new_less_author.id),
+        )
+
+        items = rank_for_you_skeleton(user=viewer, now=now, limit=10)
+        new_author_ids = {i.post_id for i in items if i.reason == "new_author"}
+        assert p_new_tag.id not in new_author_ids
+        assert p_new_author.id not in new_author_ids
