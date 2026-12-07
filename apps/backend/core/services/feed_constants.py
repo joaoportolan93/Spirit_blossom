@@ -35,6 +35,7 @@ AUTHOR_REPEAT_GAMMA = 0.5  # multiplicador gamma^(n-1) para autor repetido na p�
 LESS_AUTHOR_HALFLIFE_DAYS = 30.0  # meia-vida da penalidade individual (D2)
 LESS_AUTHOR_MAX_AGE_DAYS = 90.0  # horizonte máximo de validade do feedback less_author
 LESS_AUTHOR_MIN_FACTOR = 0.15  # fator multiplicativo imediato para less_author (t=0)
+LESS_HASHTAG_OUT_FACTOR = 0.10  # penalidade multiplicativa out-of-network para hashtag rejeitada
 
 # Janelas, deduplicação, diversidade e cotas
 REFERENCE_WINDOW_DAYS = 7  # janela da população de referência (mu e percentis)
@@ -74,6 +75,7 @@ class InternalAbuseThresholds:
     report_rate_limit: float
     trusted_account_min_age_days: int
     new_author_min_age_hours: int
+    min_suppression_signals: int
 
 
 def get_freshness_halflife_hours() -> float:
@@ -124,6 +126,10 @@ def get_internal_abuse_thresholds() -> InternalAbuseThresholds:
         ),
         new_author_min_age_hours=_read_int_setting(
             "FEED_NEW_AUTHOR_MIN_AGE_HOURS", "FEED_NEW_AUTHOR_MIN_AGE_HOURS", 24
+        ),
+        min_suppression_signals=max(
+            1,
+            _read_int_setting("FEED_MIN_SUPPRESSION_SIGNALS", "FEED_MIN_SUPPRESSION_SIGNALS", 6),
         ),
     )
 

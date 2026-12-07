@@ -178,19 +178,29 @@ def _collect_signal_counts(
 
     impressions_map = {
         row["post_id"]: int(row["cnt"])
-        for row in PostImpression.objects.filter(post_id__in=post_ids, qualified=True)
+        for row in PostImpression.objects.filter(
+            post_id__in=post_ids,
+            qualified=True,
+            user__date_joined__lte=trusted_cutoff,
+        )
         .values("post_id")
         .annotate(cnt=Count("id"))
     }
     saves_map = {
         row["post_id"]: int(row["cnt"])
-        for row in PostBookmark.objects.filter(post_id__in=post_ids)
+        for row in PostBookmark.objects.filter(
+            post_id__in=post_ids,
+            user__date_joined__lte=trusted_cutoff,
+        )
         .values("post_id")
         .annotate(cnt=Count("user_id", distinct=True))
     }
     likes_map = {
         row["post_id"]: int(row["cnt"])
-        for row in PostLike.objects.filter(post_id__in=post_ids)
+        for row in PostLike.objects.filter(
+            post_id__in=post_ids,
+            user__date_joined__lte=trusted_cutoff,
+        )
         .values("post_id")
         .annotate(cnt=Count("user_id", distinct=True))
     }

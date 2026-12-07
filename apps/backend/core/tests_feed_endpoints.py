@@ -272,6 +272,37 @@ class TestR1SnapshotCacheAndRanker:
         assert p_in_extreme.id in returned_ids
         assert p_out_clean.id in returned_ids
 
+    @override_settings(
+        FEED_HIDE_RATE_LIMIT=0.03,
+        FEED_REPORT_RATE_LIMIT=0.02,
+        FEED_TRUSTED_ACCOUNT_MIN_AGE_DAYS=7,
+        FEED_MIN_SUPPRESSION_SIGNALS=6,
+    )
+    def test_supressao_extrema_exige_minimo_de_sinais_maduros_contra_brigading_pequeno(self):
+        now = timezone.now()
+        viewer = _age_user(UserFactory(), days=60)
+        artist = _age_user(UserFactory(), days=60)
+        p_artist = PostFactory(author=artist, visibility=Post.Visibility.PUBLIC)
+
+        for _ in range(4):
+            brig = _age_user(UserFactory(), days=30)
+            FeedFeedbackFactory(
+                user=brig,
+                post=p_artist,
+                feedback_type=FeedFeedback.FeedbackType.HIDE_POST,
+            )
+            Report.objects.create(
+                reporter=brig,
+                target_type=Report.TargetType.POST,
+                target_id=str(p_artist.id),
+                reason=Report.Reason.SPAM,
+            )
+
+        res = rank_for_you_detailed(user=viewer, limit=20, now=now)
+        assert res.breakdowns[p_artist.id].hide_norm >= 1.0
+        assert res.breakdowns[p_artist.id].report_norm >= 1.0
+        assert p_artist.id in {item.post_id for item in res.items}
+
 
 # =============================================================================
 # 2. R3 — Cliente Rust (feed_client.py), Circuit Breaker 60s e Fallback

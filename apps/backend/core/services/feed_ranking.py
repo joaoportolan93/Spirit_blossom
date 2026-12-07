@@ -40,6 +40,7 @@ from core.services.feed_constants import (
     LESS_AUTHOR_HALFLIFE_DAYS,
     LESS_AUTHOR_MAX_AGE_DAYS,
     LESS_AUTHOR_MIN_FACTOR,
+    LESS_HASHTAG_OUT_FACTOR,
     MAX_HASHTAG_EXPLANATION_LENGTH,
     NEW_AUTHOR_EXPLORATION_SHARE,
     NEW_AUTHOR_MAX_ACCOUNT_AGE_DAYS,
@@ -98,6 +99,7 @@ class ScoreBreakdown:
     less_author_factor: float
     base_score: float
     matched_hashtag: Optional[str] = None
+    has_disliked_hashtag: bool = False
 
 
 @dataclass(frozen=True)
@@ -378,6 +380,9 @@ def _compute_hashtag_affinity(
     best_positive_weight = 0.0
 
     for tag in post_tags:
+        if tag in ctx.disliked_hashtags:
+            # Qualquer hashtag rejeitada neutraliza bônus positivo e explicação por tag no post
+            return 0.0, None
         tag_score = 0.0
         if tag in ctx.preferred_hashtags:
             tag_score += 0.45
@@ -385,8 +390,6 @@ def _compute_hashtag_affinity(
             tag_score += 0.50
         if tag in ctx.engaged_hashtags:
             tag_score += min(0.40, 0.15 * math.log1p(ctx.engaged_hashtags[tag]))
-        if tag in ctx.disliked_hashtags:
-            tag_score -= 0.60
 
         score += tag_score
         if tag_score > best_positive_weight:
@@ -406,7 +409,12 @@ def _compute_affinity(
     post_vector: Optional[tuple[float, ...]],
     in_network: bool,
     ctx: UserFeedContext,
-) -> tuple[float, Optional[str]]:
+) -> tuple[float, Optional[str], bool]:
+    has_disliked_hashtag = any(tag in ctx.disliked_hashtags for tag in post_tags)
+    if not in_network and has_disliked_hashtag:
+        # Impede que saved_by_following ou embedding reinjurem tópico rejeitado fora da rede
+        return 0.0, None, True
+
     tag_affinity, matched_tag = _compute_hashtag_affinity(post_tags=post_tags, ctx=ctx)
 
     embed_affinity = 0.0
@@ -418,7 +426,7 @@ def _compute_affinity(
         hist_score = min(0.65, 0.20 * math.log1p(author_hist)) if author_hist > 0 else 0.0
         base_in = 0.35 + hist_score
         affinity = min(1.0, max(base_in, tag_affinity, embed_affinity) + 0.25 * tag_affinity)
-        return affinity, matched_tag
+        return affinity, matched_tag, has_disliked_hashtag
 
     saved_boost = 0.45 if post.id in ctx.saved_by_following_post_ids else 0.0
     affinity = max(tag_affinity, embed_affinity, saved_boost)
@@ -427,7 +435,7 @@ def _compute_affinity(
             1.0,
             0.6 * max(tag_affinity, embed_affinity) + 0.4 * min(tag_affinity, embed_affinity),
         )
-    return min(1.0, affinity), matched_tag
+    return min(1.0, affinity), matched_tag, has_disliked_hashtag
 
 
 def _is_new_author_candidate(
@@ -480,7 +488,7 @@ def _score_candidate(
         ),
     )
 
-    affinity, matched_tag = _compute_affinity(
+    affinity, matched_tag, has_disliked_hashtag = _compute_affinity(
         post=post,
         post_tags=post_tags,
         post_vector=post_vector,
@@ -532,7 +540,10 @@ def _score_candidate(
     age_hours = max(0.0, (now - post.created_at).total_seconds() / 3600.0)
     freshness_factor = 0.5 ** (age_hours / halflife_hours)
     less_author_factor = ctx.less_author_factors.get(post.author_id, 1.0)
-    base_score = raw_score * freshness_factor * less_author_factor
+    disliked_tag_factor = (
+        LESS_HASHTAG_OUT_FACTOR if (not in_network and has_disliked_hashtag) else 1.0
+    )
+    base_score = raw_score * freshness_factor * less_author_factor * disliked_tag_factor
 
     return ScoreBreakdown(
         post_id=post.id,
@@ -550,6 +561,7 @@ def _score_candidate(
         less_author_factor=less_author_factor,
         base_score=base_score,
         matched_hashtag=matched_tag,
+        has_disliked_hashtag=has_disliked_hashtag,
     )
 
 
@@ -577,7 +589,7 @@ def _resolve_reason_and_explanation(
         return "new_author", None
     if bd.in_network:
         return "following", None
-    if bd.post_id in ctx.saved_by_following_post_ids:
+    if bd.post_id in ctx.saved_by_following_post_ids and not bd.has_disliked_hashtag:
         return "saved_by_following", None
     if bd.matched_hashtag:
         return "hashtag_affinity", bd.matched_hashtag[:MAX_HASHTAG_EXPLANATION_LENGTH]
@@ -705,9 +717,17 @@ def rank_for_you_detailed(
             report_limit=thresholds.report_rate_limit,
         )
         breakdowns[post.id] = bd
+        counts = snapshot.counts_by_post.get(post.id)
+        is_extreme_suppressed = (
+            bd.hide_norm >= 1.0
+            and bd.report_norm >= 1.0
+            and counts is not None
+            and counts.distinct_hides >= thresholds.min_suppression_signals
+            and counts.distinct_reports >= thresholds.min_suppression_signals
+        )
         if in_network:
             in_pool.append(bd)
-        elif not (bd.hide_norm >= 1.0 and bd.report_norm >= 1.0):
+        elif not is_extreme_suppressed:
             out_pool.append(bd)
             if is_new_author and (
                 bd.raw_score > 0.0 or (bd.hide_norm == 0.0 and bd.report_norm == 0.0)
