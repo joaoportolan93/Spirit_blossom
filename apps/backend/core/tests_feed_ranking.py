@@ -642,3 +642,45 @@ class TestDiversityMixQuotasAndTieBreak:
         assert counts.qualified_impressions == 0
         assert counts.saves == 0
         assert counts.likes == 0
+
+    def test_cota_new_author_exclui_less_hashtag_e_less_author(self):
+        now = timezone.now()
+        viewer = _age_user(UserFactory(), days=60)
+        viewer.profile.preferred_hashtags = ["arte"]
+        viewer.profile.save(update_fields=["preferred_hashtags"])
+
+        # População madura saudável para preencher limit=10 sem precisar de backfill
+        for _ in range(10):
+            mature = _age_user(UserFactory(), days=60)
+            p_ok = _age_post(PostFactory(author=mature, visibility=Post.Visibility.PUBLIC), hours=2)
+            _attach_tags(p_ok, "arte")
+
+        new_disliked_tag = _age_user(UserFactory(), days=5)
+        p_new_tag = _age_post(
+            PostFactory(author=new_disliked_tag, visibility=Post.Visibility.PUBLIC), hours=1
+        )
+        _attach_tags(p_new_tag, "politica", "arte")
+
+        new_less_author = _age_user(UserFactory(), days=5)
+        p_new_author = _age_post(
+            PostFactory(author=new_less_author, visibility=Post.Visibility.PUBLIC), hours=1
+        )
+        _attach_tags(p_new_author, "arte")
+
+        FeedFeedbackFactory(
+            user=viewer,
+            post=None,
+            feedback_type=FeedFeedback.FeedbackType.LESS_HASHTAG,
+            value="politica",
+        )
+        FeedFeedbackFactory(
+            user=viewer,
+            post=None,
+            feedback_type=FeedFeedback.FeedbackType.LESS_AUTHOR,
+            value=str(new_less_author.id),
+        )
+
+        items = rank_for_you_skeleton(user=viewer, now=now, limit=10)
+        new_author_ids = {i.post_id for i in items if i.reason == "new_author"}
+        assert p_new_tag.id not in new_author_ids
+        assert p_new_author.id not in new_author_ids

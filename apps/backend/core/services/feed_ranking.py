@@ -729,8 +729,11 @@ def rank_for_you_detailed(
             in_pool.append(bd)
         elif not is_extreme_suppressed:
             out_pool.append(bd)
-            if is_new_author and (
-                bd.raw_score > 0.0 or (bd.hide_norm == 0.0 and bd.report_norm == 0.0)
+            if (
+                is_new_author
+                and not bd.has_disliked_hashtag
+                and bd.less_author_factor >= 1.0
+                and (bd.raw_score > 0.0 or (bd.hide_norm == 0.0 and bd.report_norm == 0.0))
             ):
                 new_author_pool.append(bd)
 
