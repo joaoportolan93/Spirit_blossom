@@ -36,6 +36,12 @@ LESS_AUTHOR_HALFLIFE_DAYS = 30.0  # meia-vida da penalidade individual (D2)
 LESS_AUTHOR_MAX_AGE_DAYS = 90.0  # horizonte máximo de validade do feedback less_author
 LESS_AUTHOR_MIN_FACTOR = 0.15  # fator multiplicativo imediato para less_author (t=0)
 LESS_HASHTAG_OUT_FACTOR = 0.10  # penalidade multiplicativa out-of-network para hashtag rejeitada
+LESS_SIMILAR_OUT_FACTOR = 0.10  # penalidade multiplicativa out-of-network para post semelhante
+LESS_SIMILAR_EMBED_THRESHOLD = 0.55  # limiar de cosseno (calibrável via settings)
+LESS_SIMILAR_TOKEN_JACCARD_MIN = 0.40  # fallback conservador por tokens sem stopwords
+LESS_SIMILAR_MIN_SHARED_TOKENS = 2
+LESS_SIMILAR_MAX_SIGNALS = 50
+LESS_SIMILAR_MAX_AGE_DAYS = 90
 
 # Janelas, deduplicação, diversidade e cotas
 REFERENCE_WINDOW_DAYS = 7  # janela da população de referência (mu e percentis)
@@ -86,6 +92,16 @@ def get_freshness_halflife_hours() -> float:
     except (TypeError, ValueError):
         return DEFAULT_FRESHNESS_HALFLIFE_HOURS
     return val if val > 0 else DEFAULT_FRESHNESS_HALFLIFE_HOURS
+
+
+def get_less_similar_embed_threshold() -> float:
+    """Retorna o limiar de cosseno para `less_similar` (padrão 0.55)."""
+    raw = getattr(settings, "FEED_LESS_SIMILAR_EMBED_THRESHOLD", LESS_SIMILAR_EMBED_THRESHOLD)
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return LESS_SIMILAR_EMBED_THRESHOLD
+    return val if 0.0 < val <= 1.0 else LESS_SIMILAR_EMBED_THRESHOLD
 
 
 def _read_float_setting(name: str, env_name: str, fallback: float) -> float:

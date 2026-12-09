@@ -38,6 +38,7 @@ from core.views.feed import (
     ExploreFeedView,
     FeedFeedbackDetailView,
     FeedFeedbackListCreateView,
+    FeedHistoryView,
     FeedImpressionsView,
     FeedTransparencyView,
     FollowingFeedView,
@@ -177,6 +178,7 @@ feed_patterns = [
     path("for-you/", ForYouFeedView.as_view(), name="for_you_feed"),
     path("feedback/", FeedFeedbackListCreateView.as_view(), name="feed_feedback"),
     path("feedback/<uuid:pk>/", FeedFeedbackDetailView.as_view(), name="feed_feedback_detail"),
+    path("history/", FeedHistoryView.as_view(), name="feed_history"),
     path("impressions/", FeedImpressionsView.as_view(), name="feed_impressions"),
     path("transparency/", FeedTransparencyView.as_view(), name="feed_transparency"),
 ]

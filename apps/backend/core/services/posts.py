@@ -2,12 +2,14 @@
 Operações de leitura e escrita para posts e rascunhos (ADR-N2 / Onda 3b).
 """
 
+import logging
 import mimetypes
 import unicodedata
 import uuid
 from datetime import timedelta
 from typing import Optional
 
+from celery import current_app
 from django.conf import settings
 from django.contrib.postgres.search import SearchQuery, SearchRank
 from django.db import transaction
@@ -31,6 +33,59 @@ from core.utils.visibility import can_view_post, is_user_blocked, visible_posts_
 
 _UNSET = object()
 _ALLOWED_EPHEMERAL_DURATIONS = {24, 48, 168, None}
+logger = logging.getLogger(__name__)
+
+
+def _schedule_post_embedding(post_id: str) -> None:
+    """Agenda cálculo de embedding pós-commit na fila `feed` sem importar core.tasks."""
+
+    def _dispatch() -> None:
+        try:
+            current_app.send_task(
+                "core.compute_post_embedding",
+                args=[post_id],
+                queue="feed",
+            )
+        except Exception:
+            logger.warning(
+                "Falha ao enfileirar compute_post_embedding para post=%s",
+                post_id,
+                exc_info=True,
+            )
+
+    transaction.on_commit(_dispatch)
+
+
+def get_post_for_embedding(post_id) -> Optional[Post]:
+    """Busca publicação com hashtags pré-carregadas para geração de embedding."""
+    try:
+        parsed_id = post_id if isinstance(post_id, uuid.UUID) else uuid.UUID(str(post_id).strip())
+    except (ValueError, TypeError, AttributeError):
+        return None
+    return Post.objects.filter(pk=parsed_id).prefetch_related("hashtags").first()
+
+
+def list_public_post_ids_for_embedding_backfill(
+    *,
+    days: Optional[int] = 90,
+    only_missing: bool = True,
+    limit: Optional[int] = None,
+) -> list[uuid.UUID]:
+    """Retorna IDs de posts públicos ativos elegíveis para backfill de PostEmbedding."""
+    now = timezone.now()
+    qs = Post.objects.filter(
+        visibility=Post.Visibility.PUBLIC,
+        is_hidden=False,
+    ).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
+    if days is not None and days > 0:
+        qs = qs.filter(created_at__gte=now - timedelta(days=days))
+    if only_missing:
+        qs = qs.filter(embedding__isnull=True)
+    qs = qs.order_by("-id").values_list("id", flat=True)
+    if limit is not None and limit > 0:
+        qs = qs[:limit]
+    return list(qs)
+
 
 # -----------------------------------------------------------------------------
 # Consultas e Seletores de Posts
@@ -383,6 +438,9 @@ def create_post(
             post=post,
             ref_id=str(post.id),
         )
+
+    if post.visibility == Post.Visibility.PUBLIC and not post.is_hidden:
+        _schedule_post_embedding(str(post.id))
     return post
 
 
@@ -521,6 +579,13 @@ def update_post(
                 post=post,
                 ref_id=str(post.id),
             )
+
+        if post.visibility == Post.Visibility.PUBLIC and not post.is_hidden:
+            _schedule_post_embedding(str(post.id))
+        else:
+            from core.models import PostEmbedding
+
+            PostEmbedding.objects.filter(post_id=post.id).delete()
 
     _delete_storage_paths(old_files)
     return post
@@ -804,6 +869,8 @@ def publish_draft(*, draft: Draft, author) -> Post:
         )
 
     draft.delete()
+    if post.visibility == Post.Visibility.PUBLIC and not post.is_hidden:
+        _schedule_post_embedding(str(post.id))
     transaction.on_commit(lambda: _delete_storage_paths(old_draft_files))
     return post
 

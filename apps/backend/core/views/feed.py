@@ -15,11 +15,14 @@ from core.serializers.feed import (
     FeedImpressionBatchSerializer,
 )
 from core.services.feed import (
+    clear_user_feed_history,
     delete_feed_feedback,
+    enrich_feed_feedbacks_for_read,
     get_explore_feed,
     get_feed_transparency_payload,
     get_following_feed,
     get_for_you_feed,
+    is_post_author_in_network,
     list_user_feed_feedbacks,
     record_feed_feedback,
     record_feed_impressions,
@@ -178,8 +181,14 @@ class FeedFeedbackListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        enrich_feed_feedbacks_for_read(user=request.user, feedbacks=[fb])
+        payload = dict(FeedFeedbackReadSerializer(fb).data)
+        payload["author_in_network"] = is_post_author_in_network(
+            user=request.user,
+            post=fb.post,
+        )
         return Response(
-            FeedFeedbackReadSerializer(fb).data,
+            payload,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
@@ -225,6 +234,20 @@ class FeedImpressionsView(APIView):
             )
 
         return Response({"recorded": recorded}, status=status.HTTP_201_CREATED)
+
+
+class FeedHistoryView(APIView):
+    """
+    DELETE /api/feed/history/
+    Apaga exclusivamente o histórico de impressões e feedbacks do usuário autenticado (LGPD).
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [FeedFeedbackRateThrottle]
+
+    def delete(self, request):
+        clear_user_feed_history(user=request.user)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class FeedTransparencyView(APIView):

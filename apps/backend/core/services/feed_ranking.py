@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import array
 import math
+import re
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -41,6 +43,11 @@ from core.services.feed_constants import (
     LESS_AUTHOR_MAX_AGE_DAYS,
     LESS_AUTHOR_MIN_FACTOR,
     LESS_HASHTAG_OUT_FACTOR,
+    LESS_SIMILAR_MAX_AGE_DAYS,
+    LESS_SIMILAR_MAX_SIGNALS,
+    LESS_SIMILAR_MIN_SHARED_TOKENS,
+    LESS_SIMILAR_OUT_FACTOR,
+    LESS_SIMILAR_TOKEN_JACCARD_MIN,
     MAX_HASHTAG_EXPLANATION_LENGTH,
     NEW_AUTHOR_EXPLORATION_SHARE,
     NEW_AUTHOR_MAX_ACCOUNT_AGE_DAYS,
@@ -55,6 +62,7 @@ from core.services.feed_constants import (
     WEIGHT_SAVE,
     get_freshness_halflife_hours,
     get_internal_abuse_thresholds,
+    get_less_similar_embed_threshold,
 )
 from core.services.feed_stats import (
     PostSignalCounts,
@@ -100,6 +108,17 @@ class ScoreBreakdown:
     base_score: float
     matched_hashtag: Optional[str] = None
     has_disliked_hashtag: bool = False
+    has_less_similar: bool = False
+
+
+@dataclass(frozen=True)
+class LessSimilarSignal:
+    """Sinal `less_similar` pré-carregado com embedding e tokens significativos."""
+
+    post_id: uuid.UUID
+    tokens: frozenset[str]
+    model_name: Optional[str] = None
+    vector: Optional[tuple[float, ...]] = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +149,168 @@ class UserFeedContext:
     seen_post_ids: frozenset[uuid.UUID]
     saved_by_following_post_ids: frozenset[uuid.UUID]
     user_embedding: Optional[tuple[float, ...]]
+    less_similar_signals: tuple[LessSimilarSignal, ...] = ()
+
+
+_TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
+_LESS_SIMILAR_STOPWORDS = frozenset(
+    {
+        "que",
+        "com",
+        "para",
+        "por",
+        "uma",
+        "uns",
+        "umas",
+        "dos",
+        "das",
+        "nos",
+        "nas",
+        "pelo",
+        "pela",
+        "pelos",
+        "pelas",
+        "como",
+        "mais",
+        "menos",
+        "muito",
+        "muita",
+        "muitos",
+        "muitas",
+        "isso",
+        "isto",
+        "aquilo",
+        "esse",
+        "essa",
+        "este",
+        "esta",
+        "eles",
+        "elas",
+        "voce",
+        "você",
+        "voces",
+        "vocês",
+        "meu",
+        "minha",
+        "seu",
+        "sua",
+        "sobre",
+        "entre",
+        "depois",
+        "antes",
+        "ainda",
+        "aqui",
+        "ali",
+        "onde",
+        "quando",
+        "quem",
+        "qual",
+        "quais",
+        "porque",
+        "porquê",
+        "entao",
+        "então",
+        "mas",
+        "porem",
+        "porém",
+        "tambem",
+        "também",
+        "nao",
+        "não",
+        "sim",
+        "foi",
+        "era",
+        "sao",
+        "são",
+        "ser",
+        "ter",
+        "tem",
+        "tinha",
+        "está",
+        "estao",
+        "estão",
+        "vai",
+        "vou",
+        "hoje",
+        "ontem",
+        "amanha",
+        "amanhã",
+        "the",
+        "and",
+        "for",
+        "that",
+        "this",
+        "with",
+        "from",
+        "are",
+        "was",
+        "were",
+        "have",
+        "has",
+        "had",
+        "not",
+        "but",
+        "you",
+        "your",
+        "they",
+        "their",
+        "about",
+        "just",
+        "like",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "how",
+    }
+)
+
+
+def _extract_meaningful_tokens(text: str, tags: Sequence[str] = ()) -> frozenset[str]:
+    normalized = unicodedata.normalize("NFC", text or "").lower()
+    tokens = {
+        tok
+        for tok in _TOKEN_RE.findall(normalized)
+        if len(tok) >= 3 and any(ch.isalpha() for ch in tok) and tok not in _LESS_SIMILAR_STOPWORDS
+    }
+    for tag in tags:
+        clean = _normalize_tag(tag)
+        if (
+            len(clean) >= 3
+            and any(ch.isalpha() for ch in clean)
+            and clean not in _LESS_SIMILAR_STOPWORDS
+        ):
+            tokens.add(clean)
+    return frozenset(tokens)
+
+
+def _matches_less_similar(
+    *,
+    cand_tokens: frozenset[str],
+    cand_model_name: Optional[str],
+    cand_vector: Optional[tuple[float, ...]],
+    signals: Sequence[LessSimilarSignal],
+    embed_threshold: float,
+) -> bool:
+    for sig in signals:
+        if (
+            cand_vector is not None
+            and sig.vector is not None
+            and cand_model_name
+            and cand_model_name == sig.model_name
+            and len(cand_vector) == len(sig.vector)
+        ):
+            if _cosine_similarity(cand_vector, sig.vector) >= embed_threshold:
+                return True
+            continue
+        if cand_tokens and sig.tokens:
+            shared = len(cand_tokens & sig.tokens)
+            if shared >= LESS_SIMILAR_MIN_SHARED_TOKENS:
+                union = len(cand_tokens | sig.tokens)
+                if union > 0 and (shared / union) >= LESS_SIMILAR_TOKEN_JACCARD_MIN:
+                    return True
+    return False
 
 
 def _normalize_tag(raw: str) -> str:
@@ -288,11 +469,29 @@ def build_user_feed_context(
     hidden_post_ids: set[uuid.UUID] = set()
     less_author_factors: dict[uuid.UUID, float] = {}
     latest_hashtag_fb: dict[str, tuple[datetime, uuid.UUID, str]] = {}
+    less_similar_candidates: list[tuple[datetime, uuid.UUID, Post]] = []
 
-    for fb in FeedFeedback.objects.filter(user=user).order_by("created_at", "id"):
+    feedback_qs = (
+        FeedFeedback.objects.filter(user=user)
+        .select_related("post")
+        .prefetch_related("post__hashtags")
+        .order_by("created_at", "id")
+    )
+    for fb in feedback_qs:
         if fb.feedback_type == FeedFeedback.FeedbackType.HIDE_POST:
             if fb.post_id:
                 hidden_post_ids.add(fb.post_id)
+            else:
+                try:
+                    hidden_post_ids.add(uuid.UUID(fb.value))
+                except ValueError:
+                    pass
+        elif fb.feedback_type == FeedFeedback.FeedbackType.LESS_SIMILAR:
+            if fb.post_id:
+                hidden_post_ids.add(fb.post_id)
+                age_days = (ref_now - fb.created_at).total_seconds() / 86400.0
+                if age_days <= LESS_SIMILAR_MAX_AGE_DAYS and fb.post is not None:
+                    less_similar_candidates.append((fb.created_at, fb.id, fb.post))
             else:
                 try:
                     hidden_post_ids.add(uuid.UUID(fb.value))
@@ -333,6 +532,29 @@ def build_user_feed_context(
         if ftype == FeedFeedback.FeedbackType.LESS_HASHTAG
     )
 
+    less_similar_signals: list[LessSimilarSignal] = []
+    if less_similar_candidates:
+        less_similar_candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        recent_less_similar = less_similar_candidates[:LESS_SIMILAR_MAX_SIGNALS]
+        origin_ids = [origin_post.id for _, _, origin_post in recent_less_similar]
+        origin_embeddings: dict[uuid.UUID, tuple[str, tuple[float, ...]]] = {}
+        for emb in PostEmbedding.objects.filter(post_id__in=origin_ids):
+            vec = _decode_unit_vector(emb.vector_bytes)
+            if vec is not None:
+                origin_embeddings[emb.post_id] = (emb.model_name, vec)
+        for _, _, origin_post in recent_less_similar:
+            origin_tags = [_normalize_tag(h.name) for h in origin_post.hashtags.all()]
+            tokens = _extract_meaningful_tokens(origin_post.content_text or "", origin_tags)
+            emb_pair = origin_embeddings.get(origin_post.id)
+            less_similar_signals.append(
+                LessSimilarSignal(
+                    post_id=origin_post.id,
+                    tokens=tokens,
+                    model_name=emb_pair[0] if emb_pair else None,
+                    vector=emb_pair[1] if emb_pair else None,
+                )
+            )
+
     seen_cutoff = ref_now - timedelta(days=SEEN_DEDUP_DAYS)
     seen_post_ids = frozenset(
         PostImpression.objects.filter(user=user, created_at__gte=seen_cutoff).values_list(
@@ -364,6 +586,7 @@ def build_user_feed_context(
         seen_post_ids=seen_post_ids,
         saved_by_following_post_ids=saved_by_following_post_ids,
         user_embedding=user_embedding,
+        less_similar_signals=tuple(less_similar_signals),
     )
 
 
@@ -408,12 +631,13 @@ def _compute_affinity(
     post_tags: Sequence[str],
     post_vector: Optional[tuple[float, ...]],
     in_network: bool,
+    has_less_similar: bool,
     ctx: UserFeedContext,
 ) -> tuple[float, Optional[str], bool]:
     has_disliked_hashtag = any(tag in ctx.disliked_hashtags for tag in post_tags)
-    if not in_network and has_disliked_hashtag:
+    if not in_network and (has_disliked_hashtag or has_less_similar):
         # Impede que saved_by_following ou embedding reinjurem tópico rejeitado fora da rede
-        return 0.0, None, True
+        return 0.0, None, has_disliked_hashtag
 
     tag_affinity, matched_tag = _compute_hashtag_affinity(post_tags=post_tags, ctx=ctx)
 
@@ -468,6 +692,7 @@ def _score_candidate(
     post_vector: Optional[tuple[float, ...]],
     in_network: bool,
     is_new_author: bool,
+    has_less_similar: bool,
     ctx: UserFeedContext,
     snapshot: ReferenceSnapshot,
     now: datetime,
@@ -493,6 +718,7 @@ def _score_candidate(
         post_tags=post_tags,
         post_vector=post_vector,
         in_network=in_network,
+        has_less_similar=has_less_similar,
         ctx=ctx,
     )
 
@@ -543,7 +769,14 @@ def _score_candidate(
     disliked_tag_factor = (
         LESS_HASHTAG_OUT_FACTOR if (not in_network and has_disliked_hashtag) else 1.0
     )
-    base_score = raw_score * freshness_factor * less_author_factor * disliked_tag_factor
+    less_similar_factor = LESS_SIMILAR_OUT_FACTOR if (not in_network and has_less_similar) else 1.0
+    base_score = (
+        raw_score
+        * freshness_factor
+        * less_author_factor
+        * disliked_tag_factor
+        * less_similar_factor
+    )
 
     return ScoreBreakdown(
         post_id=post.id,
@@ -562,6 +795,7 @@ def _score_candidate(
         base_score=base_score,
         matched_hashtag=matched_tag,
         has_disliked_hashtag=has_disliked_hashtag,
+        has_less_similar=has_less_similar,
     )
 
 
@@ -589,7 +823,11 @@ def _resolve_reason_and_explanation(
         return "new_author", None
     if bd.in_network:
         return "following", None
-    if bd.post_id in ctx.saved_by_following_post_ids and not bd.has_disliked_hashtag:
+    if (
+        bd.post_id in ctx.saved_by_following_post_ids
+        and not bd.has_disliked_hashtag
+        and not bd.has_less_similar
+    ):
         return "saved_by_following", None
     if bd.matched_hashtag:
         return "hashtag_affinity", bd.matched_hashtag[:MAX_HASHTAG_EXPLANATION_LENGTH]
@@ -671,11 +909,11 @@ def rank_for_you_detailed(
 
     author_post_counts = count_public_posts_by_authors(candidate_author_ids)
 
-    embeddings_map: dict[uuid.UUID, tuple[float, ...]] = {}
+    embeddings_map: dict[uuid.UUID, tuple[str, tuple[float, ...]]] = {}
     for emb in PostEmbedding.objects.filter(post_id__in=candidate_ids):
         vec = _decode_unit_vector(emb.vector_bytes)
         if vec is not None:
-            embeddings_map[emb.post_id] = vec
+            embeddings_map[emb.post_id] = (emb.model_name, vec)
 
     snapshot = build_reference_snapshot(
         posts=None,
@@ -687,6 +925,7 @@ def rank_for_you_detailed(
 
     thresholds = get_internal_abuse_thresholds()
     halflife_hours = get_freshness_halflife_hours()
+    less_similar_threshold = get_less_similar_embed_threshold()
 
     breakdowns: dict[uuid.UUID, ScoreBreakdown] = {}
     in_pool: list[ScoreBreakdown] = []
@@ -703,12 +942,24 @@ def rank_for_you_detailed(
             min_age_hours=thresholds.new_author_min_age_hours,
         )
         post_tags = [_normalize_tag(h.name) for h in post.hashtags.all()]
+        emb_pair = embeddings_map.get(post.id)
+        has_less_similar = False
+        if not in_network and ctx.less_similar_signals:
+            cand_tokens = _extract_meaningful_tokens(post.content_text or "", post_tags)
+            has_less_similar = _matches_less_similar(
+                cand_tokens=cand_tokens,
+                cand_model_name=emb_pair[0] if emb_pair else None,
+                cand_vector=emb_pair[1] if emb_pair else None,
+                signals=ctx.less_similar_signals,
+                embed_threshold=less_similar_threshold,
+            )
         bd = _score_candidate(
             post=post,
             post_tags=post_tags,
-            post_vector=embeddings_map.get(post.id),
+            post_vector=emb_pair[1] if emb_pair else None,
             in_network=in_network,
             is_new_author=is_new_author,
+            has_less_similar=has_less_similar,
             ctx=ctx,
             snapshot=snapshot,
             now=ref_now,
@@ -732,6 +983,7 @@ def rank_for_you_detailed(
             if (
                 is_new_author
                 and not bd.has_disliked_hashtag
+                and not bd.has_less_similar
                 and bd.less_author_factor >= 1.0
                 and (bd.raw_score > 0.0 or (bd.hide_norm == 0.0 and bd.report_norm == 0.0))
             ):

@@ -264,6 +264,7 @@ class CurrentUserSerializer(serializers.ModelSerializer):
     notify_comments = serializers.SerializerMethodField()
     notify_follows = serializers.SerializerMethodField()
     notify_mentions = serializers.SerializerMethodField()
+    algorithmic_feed_enabled = serializers.SerializerMethodField()
     terms_accepted_at = serializers.SerializerMethodField()
 
     class Meta:
@@ -285,6 +286,7 @@ class CurrentUserSerializer(serializers.ModelSerializer):
             "notify_comments",
             "notify_follows",
             "notify_mentions",
+            "algorithmic_feed_enabled",
             "terms_accepted_at",
             "is_staff",
             "is_superuser",
@@ -344,6 +346,10 @@ class CurrentUserSerializer(serializers.ModelSerializer):
     def get_notify_mentions(self, obj):
         p = getattr(obj, "profile", None)
         return p.notify_mentions if p else True
+
+    def get_algorithmic_feed_enabled(self, obj):
+        p = getattr(obj, "profile", None)
+        return p.algorithmic_feed_enabled if p else True
 
     def get_terms_accepted_at(self, obj):
         p = getattr(obj, "profile", None)

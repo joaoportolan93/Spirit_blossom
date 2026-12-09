@@ -17,6 +17,7 @@ class FeedFeedback(models.Model):
 
     class FeedbackType(models.TextChoices):
         HIDE_POST = "hide_post", _("Ocultar publicação")
+        LESS_SIMILAR = "less_similar", _("Menos publicações como esta")
         LESS_AUTHOR = "less_author", _("Menos deste autor")
         LESS_HASHTAG = "less_hashtag", _("Menos desta hashtag")
         MORE_HASHTAG = "more_hashtag", _("Mais desta hashtag")
@@ -59,7 +60,11 @@ class FeedFeedback(models.Model):
 
     def _normalized_value(self) -> str:
         raw = (self.value or "").strip()
-        if self.feedback_type == self.FeedbackType.HIDE_POST and self.post_id and not raw:
+        if (
+            self.feedback_type in (self.FeedbackType.HIDE_POST, self.FeedbackType.LESS_SIMILAR)
+            and self.post_id
+            and not raw
+        ):
             return str(self.post_id)
         if self.feedback_type in (
             self.FeedbackType.LESS_HASHTAG,

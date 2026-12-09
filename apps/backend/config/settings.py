@@ -178,6 +178,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "core.cleanup_expired_ephemeral_posts",
         "schedule": crontab(minute=0),  # todo início de hora
     },
+    # Wave 11c — retenção de 90 dias para PostImpression
+    "cleanup-old-feed-signals-daily": {
+        "task": "core.cleanup_old_feed_signals",
+        "schedule": crontab(hour=4, minute=0),  # 04:00 America/Sao_Paulo todo dia
+    },
 }
 
 # ---------------------------------------------------------------------------
