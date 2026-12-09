@@ -139,7 +139,10 @@ def invalidate_user_feed_cache(user_id) -> int:
 def _get_hidden_post_ids(user, candidate_ids: Optional[list[uuid.UUID]] = None) -> set[uuid.UUID]:
     qs = FeedFeedback.objects.filter(
         user=user,
-        feedback_type=FeedFeedback.FeedbackType.HIDE_POST,
+        feedback_type__in=(
+            FeedFeedback.FeedbackType.HIDE_POST,
+            FeedFeedback.FeedbackType.LESS_SIMILAR,
+        ),
     )
     if candidate_ids is not None:
         str_ids = [str(cid) for cid in candidate_ids]
@@ -451,17 +454,25 @@ def record_feed_feedback(
         raise ValueError("Tipo de feedback inválido.")
 
     post: Optional[Post] = None
-    if feedback_type == FeedFeedback.FeedbackType.HIDE_POST:
+    if feedback_type in (
+        FeedFeedback.FeedbackType.HIDE_POST,
+        FeedFeedback.FeedbackType.LESS_SIMILAR,
+    ):
         target_id = post_id
         if target_id is None and isinstance(value, str) and value.strip():
             target_id = value.strip()
         if target_id is None:
-            raise ValueError("Publicação é obrigatória para ocultar.")
+            msg = (
+                "Publicação é obrigatória para ocultar."
+                if feedback_type == FeedFeedback.FeedbackType.HIDE_POST
+                else "Publicação é obrigatória para este feedback."
+            )
+            raise ValueError(msg)
         post = _get_visible_post_or_raise(user, target_id)
         norm_val = str(post.id)
         fb, created = FeedFeedback.objects.get_or_create(
             user=user,
-            feedback_type=FeedFeedback.FeedbackType.HIDE_POST,
+            feedback_type=feedback_type,
             value=norm_val,
             defaults={"post": post},
         )
@@ -546,6 +557,39 @@ def delete_feed_feedback(*, user, feedback_id) -> bool:
         invalidate_user_feed_cache(user.id)
         return True
     return False
+
+
+def is_post_author_in_network(*, user, post: Optional[Post]) -> bool:
+    """Retorna True se `user` segue ativamente o autor de `post`."""
+    if user is None or getattr(user, "is_anonymous", True) or post is None:
+        return False
+    if post.author_id == user.id:
+        return False
+    return Follow.objects.filter(
+        follower=user,
+        followed_id=post.author_id,
+        status=Follow.Status.ACTIVE,
+    ).exists()
+
+
+def clear_user_feed_history(*, user) -> None:
+    """
+    Remove exclusivamente `PostImpression` e `FeedFeedback` pertencentes a `user`
+    em transação atômica (LGPD) e invalida o cache de sessão do feed.
+    """
+    if user is None or getattr(user, "is_anonymous", True):
+        return
+    with transaction.atomic():
+        PostImpression.objects.filter(user=user).delete()
+        FeedFeedback.objects.filter(user=user).delete()
+    invalidate_user_feed_cache(user.id)
+
+
+def purge_old_feed_impressions(retention_days: int = 90) -> int:
+    """Remove registros de `PostImpression` anteriores à janela de retenção."""
+    cutoff = timezone.now() - timedelta(days=retention_days)
+    deleted, _ = PostImpression.objects.filter(created_at__lt=cutoff).delete()
+    return deleted
 
 
 def record_feed_impressions(*, user, items: list[dict[str, Any]]) -> int:

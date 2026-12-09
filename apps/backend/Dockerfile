@@ -1,30 +1,31 @@
 FROM python:3.12-slim
 
-# Dependências do sistema para compilar psycopg e outras extensões
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# Dependências do sistema para compilar psycopg e healthcheck HTTP
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libpq-dev \
     curl \
   && rm -rf /var/lib/apt/lists/*
 
-WORKDIR /app
-
 # Copiar dependências antes do código para aproveitar cache de camadas
+# INSTALL_EMBEDDINGS=true apenas no worker-feed (camada separada antes de requirements.txt)
+ARG INSTALL_EMBEDDINGS=false
+COPY requirements-embeddings.txt ./
+RUN if [ "$INSTALL_EMBEDDINGS" = "true" ]; then pip install --no-cache-dir -r requirements-embeddings.txt; fi
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Coletar estáticos (em produção, servidos pelo Nginx)
-RUN python manage.py collectstatic --noinput --skip-checks 2>/dev/null || true
+# Copiar e preparar entrypoint (normaliza CRLF -> LF para builds no Windows)
+COPY entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
 
 EXPOSE 8000
 
-CMD ["gunicorn", "config.wsgi:application", \
-     "--bind", "0.0.0.0:8000", \
-     "--workers", "4", \
-     "--worker-class", "gthread", \
-     "--threads", "2", \
-     "--timeout", "60", \
-     "--access-logfile", "-"]
-
+ENTRYPOINT ["/entrypoint.sh"]

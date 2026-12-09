@@ -1,0 +1,6 @@
+# Dependências opcionais de embeddings semânticos (somente worker-feed / CPU-only)
+# Instalar apenas quando INSTALL_EMBEDDINGS=true para manter a imagem da API leve.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.2.0
+sentence-transformers>=3.0.0
+numpy>=1.26.0

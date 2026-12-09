@@ -35,12 +35,18 @@ class FeedFeedbackCreateSerializer(serializers.Serializer):
         post_id = attrs.get("post_id")
         value = (attrs.get("value") or "").strip()
 
-        if feedback_type == FeedFeedback.FeedbackType.HIDE_POST:
+        if feedback_type in (
+            FeedFeedback.FeedbackType.HIDE_POST,
+            FeedFeedback.FeedbackType.LESS_SIMILAR,
+        ):
             if post_id is None:
                 if not value:
-                    raise serializers.ValidationError(
-                        {"post_id": _("Publicação é obrigatória para ocultar.")}
+                    msg = (
+                        _("Publicação é obrigatória para ocultar.")
+                        if feedback_type == FeedFeedback.FeedbackType.HIDE_POST
+                        else _("Publicação é obrigatória para este feedback.")
                     )
+                    raise serializers.ValidationError({"post_id": msg})
                 try:
                     post_id = uuid.UUID(value)
                 except (ValueError, TypeError, AttributeError):
@@ -82,11 +88,29 @@ class FeedFeedbackReadSerializer(serializers.ModelSerializer):
     """Representação de leitura de feedback explícito do usuário."""
 
     post_id = serializers.UUIDField(read_only=True, allow_null=True)
+    post_removed = serializers.SerializerMethodField()
 
     class Meta:
         model = FeedFeedback
-        fields = ("id", "feedback_type", "post_id", "value", "created_at")
-        read_only_fields = ("id", "feedback_type", "post_id", "value", "created_at")
+        fields = ("id", "feedback_type", "post_id", "post_removed", "value", "created_at")
+        read_only_fields = (
+            "id",
+            "feedback_type",
+            "post_id",
+            "post_removed",
+            "value",
+            "created_at",
+        )
+
+    def get_post_removed(self, obj) -> bool:
+        return (
+            obj.feedback_type
+            in (
+                FeedFeedback.FeedbackType.HIDE_POST,
+                FeedFeedback.FeedbackType.LESS_SIMILAR,
+            )
+            and obj.post_id is None
+        )
 
 
 class FeedImpressionItemSerializer(serializers.Serializer):

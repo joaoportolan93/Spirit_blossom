@@ -79,6 +79,10 @@ CACHES = {
     }
 }
 
+# Broker em memória para evitar conexões externas durante testes com transaction=True
+CELERY_BROKER_URL = "memory://"
+CELERY_RESULT_BACKEND = "cache+memory://"
+
 # JWT — cookies curtos para facilitar testes
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),

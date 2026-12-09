@@ -8,6 +8,7 @@ from celery import shared_task
 from django.core.management import call_command
 
 logger = logging.getLogger(__name__)
+_missing_embeddings_logged = False
 
 
 @shared_task(name="core.flush_expired_tokens")
@@ -113,5 +114,67 @@ def cleanup_expired_ephemeral_posts():
     if deleted_count:
         logger.info(
             "cleanup_expired_ephemeral_posts: %d posts efêmeros expirados removidos.", deleted_count
+        )
+    return deleted_count
+
+
+# ---------------------------------------------------------------------------
+# Wave 11c — Embeddings semânticos e retenção de sinais do feed (90d)
+# ---------------------------------------------------------------------------
+
+
+@shared_task(
+    name="core.compute_post_embedding",
+    bind=True,
+    max_retries=3,
+    default_retry_delay=30,
+    acks_late=True,
+)
+def compute_post_embedding(self, post_id: str) -> bool:
+    """
+    Calcula e persiste o `PostEmbedding` de uma publicação pública na fila `feed`.
+    Se as dependências opcionais de embeddings (`torch`/`sentence-transformers`) não
+    estiverem instaladas no ambiente, ignora de forma graciosa retornando False.
+    """
+    from core.services.embeddings import (
+        EmbeddingsUnavailableError,
+        compute_and_store_post_embedding,
+    )
+
+    try:
+        return compute_and_store_post_embedding(post_id)
+    except EmbeddingsUnavailableError:
+        global _missing_embeddings_logged
+        if not _missing_embeddings_logged:
+            _missing_embeddings_logged = True
+            logger.error(
+                "Dependências de embeddings (torch/sentence-transformers) ausentes no worker; "
+                "verifique INSTALL_EMBEDDINGS=true no worker-feed (post=%s).",
+                post_id,
+            )
+        else:
+            logger.warning(
+                "compute_post_embedding ignorada por dependências ausentes (post=%s).",
+                post_id,
+            )
+        return False
+    except Exception as exc:
+        logger.error("Erro na task compute_post_embedding post=%s: %s", post_id, exc)
+        raise self.retry(exc=exc)
+
+
+@shared_task(name="core.cleanup_old_feed_signals")
+def cleanup_old_feed_signals() -> int:
+    """
+    Remove impressões de feed (`PostImpression`) com mais de 90 dias, preservando
+    feedbacks explícitos do usuário. Executada diariamente pelo Celery Beat.
+    """
+    from core.services.feed import purge_old_feed_impressions
+
+    deleted_count = purge_old_feed_impressions(retention_days=90)
+    if deleted_count:
+        logger.info(
+            "cleanup_old_feed_signals: %d impressões > 90d removidas.",
+            deleted_count,
         )
     return deleted_count
