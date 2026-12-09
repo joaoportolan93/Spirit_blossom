@@ -16,7 +16,7 @@ from django.db import transaction
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from core.models import FeedFeedback, Follow, Post, PostImpression, UserProfile
+from core.models import Block, FeedFeedback, Follow, Post, PostImpression, UserProfile
 from core.services.feature_flags import is_feature_enabled
 from core.services.feed_client import fetch_for_you_from_rust
 from core.services.feed_constants import (
@@ -35,7 +35,7 @@ from core.services.feed_constants import (
     get_public_feed_parameters,
 )
 from core.services.feed_ranking import rank_for_you_detailed
-from core.utils.visibility import is_user_blocked, visible_feed_posts_for
+from core.utils.visibility import is_user_blocked, visible_feed_posts_for, visible_posts_for
 
 
 def get_following_feed(*, user, cursor: str | None = None, limit: int = 20) -> QuerySet:
@@ -542,9 +542,96 @@ def record_feed_feedback(
     return fb, created
 
 
-def list_user_feed_feedbacks(*, user) -> QuerySet:
-    """Lista os feedbacks explícitos pertencentes apenas a `user`."""
-    return FeedFeedback.objects.filter(user=user).order_by("-created_at", "-id")
+def _build_post_excerpt(content_text: str, max_len: int = 80) -> Optional[str]:
+    compact = " ".join((content_text or "").split())
+    if not compact:
+        return None
+    if len(compact) <= max_len:
+        return compact
+    return compact[: max_len - 3].rstrip() + "..."
+
+
+def enrich_feed_feedbacks_for_read(*, user, feedbacks: list[FeedFeedback]) -> list[FeedFeedback]:
+    """
+    Anexa `_author_username` e `_post_excerpt` em lote respeitando visibilidade atual
+    via `visible_posts_for(user)` e bloqueios bidirecionais sem N+1.
+    """
+    if not feedbacks:
+        return feedbacks
+
+    post_ids = [fb.post_id for fb in feedbacks if fb.post_id is not None]
+    visible_post_ids: set[uuid.UUID] = set()
+    if post_ids:
+        visible_post_ids = set(
+            visible_posts_for(user).filter(id__in=post_ids).values_list("id", flat=True)
+        )
+
+    less_author_ids: set[uuid.UUID] = set()
+    for fb in feedbacks:
+        if fb.feedback_type == FeedFeedback.FeedbackType.LESS_AUTHOR:
+            raw_id = fb.value or (str(fb.post.author_id) if fb.post_id and fb.post else "")
+            if raw_id:
+                try:
+                    less_author_ids.add(uuid.UUID(str(raw_id).strip()))
+                except (ValueError, TypeError, AttributeError):
+                    continue
+
+    visible_authors_map: dict[uuid.UUID, str] = {}
+    if less_author_ids:
+        blocked_ids: set[uuid.UUID] = set()
+        for blocker_id, blocked_id in Block.objects.filter(
+            Q(blocker=user, blocked_id__in=less_author_ids)
+            | Q(blocker_id__in=less_author_ids, blocked=user)
+        ).values_list("blocker_id", "blocked_id"):
+            blocked_ids.add(blocker_id if blocker_id != user.id else blocked_id)
+
+        allowed_author_ids = less_author_ids - blocked_ids
+        if allowed_author_ids:
+            User = get_user_model()
+            visible_authors_map = dict(
+                User.objects.filter(
+                    pk__in=allowed_author_ids,
+                    is_active=True,
+                    status=User.Status.ACTIVE,
+                ).values_list("id", "username")
+            )
+
+    for fb in feedbacks:
+        author_username: Optional[str] = None
+        post_excerpt: Optional[str] = None
+
+        if fb.feedback_type in (
+            FeedFeedback.FeedbackType.HIDE_POST,
+            FeedFeedback.FeedbackType.LESS_SIMILAR,
+        ):
+            if fb.post_id in visible_post_ids and fb.post is not None:
+                author_username = fb.post.author.username
+                post_excerpt = _build_post_excerpt(fb.post.content_text)
+        elif fb.feedback_type == FeedFeedback.FeedbackType.LESS_AUTHOR:
+            raw_id = fb.value or (str(fb.post.author_id) if fb.post_id and fb.post else "")
+            try:
+                author_uuid = uuid.UUID(str(raw_id).strip())
+            except (ValueError, TypeError, AttributeError):
+                author_uuid = None
+            if author_uuid is not None:
+                author_username = visible_authors_map.get(author_uuid)
+            if fb.post_id in visible_post_ids and fb.post is not None:
+                post_excerpt = _build_post_excerpt(fb.post.content_text)
+
+        fb._author_username = author_username
+        fb._post_excerpt = post_excerpt
+
+    return feedbacks
+
+
+def list_user_feed_feedbacks(*, user) -> list[FeedFeedback]:
+    """Lista os feedbacks explícitos pertencentes apenas a `user` com resumo seguro."""
+    feedbacks = list(
+        FeedFeedback.objects.filter(user=user)
+        .select_related("post", "post__author")
+        .order_by("-created_at", "-id")
+    )
+    return enrich_feed_feedbacks_for_read(user=user, feedbacks=feedbacks)
 
 
 def delete_feed_feedback(*, user, feedback_id) -> bool:

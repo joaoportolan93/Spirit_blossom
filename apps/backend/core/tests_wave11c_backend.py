@@ -59,6 +59,7 @@ from core.services.feed import (
     clear_user_feed_history,
     get_for_you_feed,
     invalidate_user_feed_cache,
+    list_user_feed_feedbacks,
 )
 from core.services.feed_constants import (
     LESS_SIMILAR_EMBED_THRESHOLD,
@@ -964,3 +965,117 @@ class TestFeedHistoryAndFeedbackEnhancements:
         feed_ids = {item["post_id"] for item in res_feed["items"]}
         assert str(p_followed.id) not in feed_ids
         assert str(p_stranger.id) not in feed_ids
+
+    def test_auth_me_e_session_expoem_algorithmic_feed_enabled_fv8(self):
+        user = UserFactory()
+        client = auth_client(user)
+
+        r_me = client.get("/api/auth/me/")
+        assert r_me.status_code == status.HTTP_200_OK
+        assert r_me.json()["algorithmic_feed_enabled"] is True
+
+        r_session = client.get("/api/auth/session/")
+        assert r_session.status_code == status.HTTP_200_OK
+        assert r_session.json()["authenticated"] is True
+        assert r_session.json()["user"]["algorithmic_feed_enabled"] is True
+
+        r_patch = client.patch(
+            "/api/users/settings/",
+            {"algorithmic_feed_enabled": False},
+            format="json",
+        )
+        assert r_patch.status_code == status.HTTP_200_OK
+
+        assert client.get("/api/auth/me/").json()["algorithmic_feed_enabled"] is False
+        assert client.get("/api/auth/session/").json()["user"]["algorithmic_feed_enabled"] is False
+
+    def test_get_feedback_expoe_author_username_e_post_excerpt_apenas_quando_visivel_fv5(
+        self, django_assert_num_queries
+    ):
+        viewer = UserFactory()
+        pub_author = UserFactory(username="autorpublico")
+        priv_author = UserFactory(username="autorprivado")
+        blocked_author = UserFactory(username="autorbloqueado")
+        less_author_target = UserFactory(username="autormenos")
+
+        p_visible = PostFactory(
+            author=pub_author,
+            visibility=Post.Visibility.PUBLIC,
+            content_text="Texto público bem claro para testar o trecho curto do feed.",
+        )
+        p_becomes_private = PostFactory(
+            author=priv_author,
+            visibility=Post.Visibility.PUBLIC,
+            content_text="Segredo que ficou privado depois.",
+        )
+        p_becomes_hidden = PostFactory(
+            author=pub_author,
+            visibility=Post.Visibility.PUBLIC,
+            content_text="Conteúdo removido pela moderação.",
+        )
+        p_less_author = PostFactory(
+            author=less_author_target,
+            visibility=Post.Visibility.PUBLIC,
+            content_text="Post do autor reduzido.",
+        )
+
+        fb_vis = FeedFeedbackFactory(
+            user=viewer,
+            post=p_visible,
+            feedback_type=FeedFeedback.FeedbackType.HIDE_POST,
+            value=str(p_visible.id),
+        )
+        fb_priv = FeedFeedbackFactory(
+            user=viewer,
+            post=p_becomes_private,
+            feedback_type=FeedFeedback.FeedbackType.LESS_SIMILAR,
+            value=str(p_becomes_private.id),
+        )
+        fb_hidden = FeedFeedbackFactory(
+            user=viewer,
+            post=p_becomes_hidden,
+            feedback_type=FeedFeedback.FeedbackType.HIDE_POST,
+            value=str(p_becomes_hidden.id),
+        )
+        fb_la = FeedFeedbackFactory(
+            user=viewer,
+            post=p_less_author,
+            feedback_type=FeedFeedback.FeedbackType.LESS_AUTHOR,
+            value=str(less_author_target.id),
+        )
+        fb_la_blocked = FeedFeedbackFactory(
+            user=viewer,
+            post=None,
+            feedback_type=FeedFeedback.FeedbackType.LESS_AUTHOR,
+            value=str(blocked_author.id),
+        )
+
+        # Transições após criação do feedback: privado, oculto e bloqueado
+        priv_profile = UserProfile.objects.get(user=priv_author)
+        priv_profile.is_private = True
+        priv_profile.save(update_fields=["is_private"])
+        Post.objects.filter(pk=p_becomes_hidden.pk).update(is_hidden=True)
+        BlockFactory(blocker=blocked_author, blocked=viewer)
+        p_less_author.delete()
+
+        # Consulta em lote sem N+1
+        with django_assert_num_queries(4):
+            list_user_feed_feedbacks(user=viewer)
+
+        client = auth_client(viewer)
+        res = client.get("/api/feed/feedback/")
+        assert res.status_code == status.HTTP_200_OK
+        by_id = {item["id"]: item for item in res.json()["items"]}
+
+        assert by_id[str(fb_vis.id)]["author_username"] == "autorpublico"
+        assert "Texto público bem claro" in by_id[str(fb_vis.id)]["post_excerpt"]
+
+        # Post virou privado ou ocultado pela moderação -> NÃO vaza trecho nem autor
+        assert by_id[str(fb_priv.id)]["post_excerpt"] is None
+        assert by_id[str(fb_priv.id)]["author_username"] is None
+        assert by_id[str(fb_hidden.id)]["post_excerpt"] is None
+        assert by_id[str(fb_hidden.id)]["author_username"] is None
+
+        # less_author preserva author_username mesmo se post original foi apagado, salvo bloqueio
+        assert by_id[str(fb_la.id)]["author_username"] == "autormenos"
+        assert by_id[str(fb_la_blocked.id)]["author_username"] is None

@@ -17,6 +17,7 @@ from core.serializers.feed import (
 from core.services.feed import (
     clear_user_feed_history,
     delete_feed_feedback,
+    enrich_feed_feedbacks_for_read,
     get_explore_feed,
     get_feed_transparency_payload,
     get_following_feed,
@@ -180,6 +181,7 @@ class FeedFeedbackListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        enrich_feed_feedbacks_for_read(user=request.user, feedbacks=[fb])
         payload = dict(FeedFeedbackReadSerializer(fb).data)
         payload["author_in_network"] = is_post_author_in_network(
             user=request.user,

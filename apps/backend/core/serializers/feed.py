@@ -89,15 +89,28 @@ class FeedFeedbackReadSerializer(serializers.ModelSerializer):
 
     post_id = serializers.UUIDField(read_only=True, allow_null=True)
     post_removed = serializers.SerializerMethodField()
+    author_username = serializers.SerializerMethodField()
+    post_excerpt = serializers.SerializerMethodField()
 
     class Meta:
         model = FeedFeedback
-        fields = ("id", "feedback_type", "post_id", "post_removed", "value", "created_at")
+        fields = (
+            "id",
+            "feedback_type",
+            "post_id",
+            "post_removed",
+            "author_username",
+            "post_excerpt",
+            "value",
+            "created_at",
+        )
         read_only_fields = (
             "id",
             "feedback_type",
             "post_id",
             "post_removed",
+            "author_username",
+            "post_excerpt",
             "value",
             "created_at",
         )
@@ -111,6 +124,12 @@ class FeedFeedbackReadSerializer(serializers.ModelSerializer):
             )
             and obj.post_id is None
         )
+
+    def get_author_username(self, obj) -> str | None:
+        return getattr(obj, "_author_username", None)
+
+    def get_post_excerpt(self, obj) -> str | None:
+        return getattr(obj, "_post_excerpt", None)
 
 
 class FeedImpressionItemSerializer(serializers.Serializer):
