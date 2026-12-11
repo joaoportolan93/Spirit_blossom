@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useContext } from "react";
+import { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { useLocation, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { FeedTabs } from "../components/FeedTabs";
@@ -7,11 +7,17 @@ import { PostCard } from "../components/PostCard";
 import { TrendingTopicsCard } from "../components/TrendingTopicsCard";
 import { FollowSuggestions } from "../components/FollowSuggestions";
 import { AuthContext } from "../hooks/useAuth";
+import { useFeedImpressions } from "../hooks/useFeedImpressions";
 import { APP_NAME } from "../config/brand";
-import { api, hydrateFeedPosts } from "../services/api";
 import {
-  PenSquare,
-} from "lucide-react";
+  api,
+  hydrateFeedPosts,
+  getForYouFeed,
+  createFeedFeedback,
+  deleteFeedFeedback,
+} from "../services/api";
+import { mergeHydratedFeedItems } from "../utils/feed";
+import { PenSquare, X } from "lucide-react";
 
 /** Sidebar direita minimalista: hashtags em alta + sugestões + footer (sticky no scroll) */
 function RightSidebar({ isAuthenticated }) {
@@ -38,15 +44,17 @@ function RightSidebar({ isAuthenticated }) {
   );
 }
 
-/** Busca e hidrata uma página de feed (/api/feed/following/ ou /api/feed/explore/). */
-async function fetchFeedPage(endpoint, cursor = null, fallbackCursor = false) {
-  const url = cursor ? `${endpoint}?cursor=${cursor}` : endpoint;
+/**
+ * Busca o feed "Seguindo" — apenas posts de quem o usuário segue.
+ * Endpoint correto: /api/feed/following/ (backend get_following_feed)
+ */
+async function fetchFollowingFeed(cursor = null) {
+  const url = cursor ? `/api/feed/following/?cursor=${cursor}` : "/api/feed/following/";
   const res = await api.get(url);
 
   if (Array.isArray(res.data)) {
     const items = res.data;
-    const nextCursor =
-      fallbackCursor && items.length === 20 ? items[items.length - 1].id : null;
+    const nextCursor = items.length === 20 ? items[items.length - 1].id : null;
     return { items, nextCursor };
   }
 
@@ -54,17 +62,27 @@ async function fetchFeedPage(endpoint, cursor = null, fallbackCursor = false) {
   return { items: posts, nextCursor: res.data?.next_cursor || null };
 }
 
-/**
- * Busca o feed "Seguindo" — apenas posts de quem o usuário segue.
- * Endpoint correto: /api/feed/following/ (backend get_following_feed)
- */
-async function fetchFollowingFeed(cursor = null) {
-  return fetchFeedPage("/api/feed/following/", cursor, true);
-}
+/** Busca e hidrata o feed algorítmico "Para você" mantendo a ordem de /api/feed/for-you/. */
+async function fetchForYouFeed(cursor = null, signal = undefined) {
+  const data = await getForYouFeed({ cursor, signal });
 
-/** Busca o feed "Para você" (endpoint /api/feed/explore/ do backend). */
-async function fetchForYouFeed(cursor = null) {
-  return fetchFeedPage("/api/feed/explore/", cursor, false);
+  if (Array.isArray(data)) {
+    if (data.length === 0) {
+      return { items: [], nextCursor: null };
+    }
+    if (data[0]?.content_text !== undefined || data[0]?.author !== undefined) {
+      return { items: data, nextCursor: null };
+    }
+    const hydrated = await hydrateFeedPosts(data, { signal });
+    return { items: mergeHydratedFeedItems(data, hydrated), nextCursor: null };
+  }
+
+  const rawItems = data?.items || [];
+  const hydrated = await hydrateFeedPosts(rawItems, { signal });
+  return {
+    items: mergeHydratedFeedItems(rawItems, hydrated),
+    nextCursor: data?.next_cursor || null,
+  };
 }
 
 export function Feed() {
@@ -72,6 +90,10 @@ export function Feed() {
   const location = useLocation();
   const auth = useContext(AuthContext);
   const isAuthenticated = Boolean(auth?.user);
+  // FD1 fail-closed: só coleta impressões quando algorithmic_feed_enabled === true.
+  const impressionsEnabled = isAuthenticated && auth?.user?.algorithmic_feed_enabled === true;
+  const isOptedOut = isAuthenticated && auth?.user?.algorithmic_feed_enabled === false;
+  const showForYouTab = !isOptedOut;
 
   const [activeTab, setActiveTab] = useState("following");
   const [isComposerOpen, setIsComposerOpen] = useState(false);
@@ -88,6 +110,17 @@ export function Feed() {
   const [forYouLoading, setForYouLoading] = useState(false);
   const [forYouLoadingMore, setForYouLoadingMore] = useState(false);
   const [forYouLoaded, setForYouLoaded] = useState(false);
+  const forYouAbortRef = useRef(null);
+  const forYouRequestIdRef = useRef(0);
+
+  // Toast de feedback ("Ajuste salvo · Desfazer" / FD4 / erro)
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const { getImpressionRef } = useFeedImpressions({
+    enabled: impressionsEnabled,
+    source: activeTab,
+  });
 
 
   // Escuta evento customizado disparado pela Sidebar
@@ -126,9 +159,41 @@ export function Feed() {
     loadFollowing();
   }, [loadFollowing]);
 
+  useEffect(() => {
+    if (isOptedOut && activeTab === "for_you") {
+      forYouAbortRef.current?.abort();
+      setActiveTab("following");
+    }
+  }, [isOptedOut, activeTab]);
+
+  useEffect(() => {
+    return () => {
+      forYouAbortRef.current?.abort();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = useCallback((nextToast) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
+    setToast(nextToast);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+    }, 8000);
+  }, []);
+
   const loadForYou = useCallback(async (cursor = null) => {
+    forYouAbortRef.current?.abort();
+    const controller = new AbortController();
+    forYouAbortRef.current = controller;
+    const requestId = ++forYouRequestIdRef.current;
+
     try {
-      const { items, nextCursor } = await fetchForYouFeed(cursor);
+      const { items, nextCursor } = await fetchForYouFeed(cursor, controller.signal);
+      if (controller.signal.aborted || requestId !== forYouRequestIdRef.current) {
+        return;
+      }
       if (cursor) {
         setForYouPosts((prev) => [...prev, ...items]);
       } else {
@@ -137,18 +202,114 @@ export function Feed() {
       setForYouCursor(nextCursor);
       setForYouLoaded(true);
     } catch {
-      // silêncio
+      // silêncio (inclui AbortError)
     } finally {
-      setForYouLoading(false);
-      setForYouLoadingMore(false);
+      if (requestId === forYouRequestIdRef.current) {
+        setForYouLoading(false);
+        setForYouLoadingMore(false);
+      }
     }
   }, []);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
-    if (tab === "for_you" && !forYouLoaded) {
+    if (tab !== "for_you") {
+      forYouAbortRef.current?.abort();
+      return;
+    }
+    if (!forYouLoaded) {
       setForYouLoading(true);
       loadForYou();
+    }
+  };
+
+  const handleFeedAction = useCallback(
+    async ({ feedbackType, post }) => {
+      const targetTab = activeTab;
+      const currentList = targetTab === "for_you" ? forYouPosts : followingPosts;
+      const originalIndex = currentList.findIndex((item) => item.id === post.id);
+      const removedItem = originalIndex >= 0 ? currentList[originalIndex] : post;
+
+      try {
+        const res = await createFeedFeedback({
+          feedback_type: feedbackType,
+          post_id: post.id,
+          value: "",
+        });
+
+        const setter = targetTab === "for_you" ? setForYouPosts : setFollowingPosts;
+        setter((prev) => prev.filter((item) => item.id !== post.id));
+
+        showToast({
+          kind: "success",
+          message: t("feed.feedback_saved"),
+          feedbackId: res?.id ?? null,
+          item: removedItem,
+          index: originalIndex >= 0 ? originalIndex : 0,
+          tab: targetTab,
+          authorInNetwork: Boolean(res?.author_in_network) && feedbackType !== "less_author",
+          authorUsername: post.author?.username || null,
+          pendingUndo: false,
+        });
+      } catch {
+        showToast({
+          kind: "error",
+          message: t("feed.feedback_error"),
+        });
+      }
+    },
+    [activeTab, forYouPosts, followingPosts, showToast, t]
+  );
+
+  const handleUndoToast = async () => {
+    if (!toast?.feedbackId || toast.pendingUndo) return;
+    const snapshot = toast;
+    setToast((prev) => (prev ? { ...prev, pendingUndo: true } : prev));
+    try {
+      await deleteFeedFeedback(snapshot.feedbackId);
+      const setter = snapshot.tab === "for_you" ? setForYouPosts : setFollowingPosts;
+      setter((prev) => {
+        if (prev.some((p) => p.id === snapshot.item.id)) return prev;
+        const idx = Math.max(0, Math.min(snapshot.index, prev.length));
+        const next = [...prev];
+        next.splice(idx, 0, snapshot.item);
+        return next;
+      });
+      setToast(null);
+    } catch {
+      showToast({
+        kind: "error",
+        message: t("feed.undo_error"),
+      });
+    }
+  };
+
+  const handleToastLessAuthor = async () => {
+    if (!toast?.item || toast.pendingUndo) return;
+    const snapshot = toast;
+    setToast((prev) => (prev ? { ...prev, pendingUndo: true } : prev));
+    try {
+      const res = await createFeedFeedback({
+        feedback_type: "less_author",
+        post_id: snapshot.item.id,
+        value: "",
+      });
+      showToast({
+        kind: "success",
+        message: t("feed.feedback_saved"),
+        feedbackId: res?.id ?? null,
+        item: snapshot.item,
+        index: snapshot.index,
+        tab: snapshot.tab,
+        authorInNetwork: false,
+        authorUsername: snapshot.authorUsername,
+        pendingUndo: false,
+      });
+    } catch {
+      showToast({
+        kind: "error",
+        message: t("feed.feedback_error"),
+      });
     }
   };
 
@@ -194,7 +355,59 @@ export function Feed() {
         </div>
 
         {/* Abas editoriais: "Seguindo" / "Para você" */}
-        <FeedTabs activeTab={activeTab} onTabChange={handleTabChange} />
+        <FeedTabs
+          activeTab={activeTab}
+          onTabChange={handleTabChange}
+          showForYou={showForYouTab}
+        />
+
+        {/* Toast de feedback ("Ajuste salvo · Desfazer" / FD4 / erro) */}
+        {toast && (
+          <div
+            data-testid="feed-toast"
+            role={toast.kind === "error" ? "alert" : "status"}
+            className={`mb-3 rounded-xl border px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2 shadow-lg ${
+              toast.kind === "error"
+                ? "bg-rose-950/70 border-rose-800/70 text-rose-200"
+                : "bg-zinc-900 border-zinc-700 text-zinc-200"
+            }`}
+          >
+            <span>{toast.message}</span>
+            <div className="flex items-center gap-2">
+              {toast.feedbackId && (
+                <button
+                  type="button"
+                  data-testid="feed-toast-undo"
+                  disabled={toast.pendingUndo}
+                  onClick={handleUndoToast}
+                  className="font-semibold text-pink-400 hover:text-pink-300 transition disabled:opacity-50"
+                >
+                  {t("feed.undo")}
+                </button>
+              )}
+              {toast.authorInNetwork && toast.authorUsername && (
+                <button
+                  type="button"
+                  data-testid="feed-toast-less-author"
+                  disabled={toast.pendingUndo}
+                  onClick={handleToastLessAuthor}
+                  className="font-semibold text-zinc-300 hover:text-white border-l border-zinc-700 pl-2 transition disabled:opacity-50"
+                >
+                  {t("post.less_author", { username: toast.authorUsername })}
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="feed-toast-close"
+                aria-label={t("feed.dismiss_toast")}
+                onClick={() => setToast(null)}
+                className="text-zinc-400 hover:text-zinc-200 transition"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
 
 
         {/* Modal do PostComposer acionado pelos botões e pelo card */}
@@ -256,8 +469,20 @@ export function Feed() {
             </div>
           ) : (
             <div className="space-y-3">
-              {posts.map((post) => (
-                <PostCard key={post.id} post={post} />
+              {posts.map((post, index) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  showFeedReason={activeTab === "for_you"}
+                  feedReason={post.feed_reason}
+                  feedExplanation={post.feed_explanation}
+                  onFeedAction={handleFeedAction}
+                  impressionRef={getImpressionRef({
+                    postId: post.id,
+                    reason: activeTab === "for_you" ? post.feed_reason || "" : "following",
+                    position: index,
+                  })}
+                />
               ))}
 
               {cursor && (

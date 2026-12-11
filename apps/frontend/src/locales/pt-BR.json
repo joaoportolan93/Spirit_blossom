@@ -107,7 +107,11 @@
     "open_image": "Abrir imagem em tamanho completo",
     "close_lightbox": "Fechar visualização",
     "prev_image": "Imagem anterior",
-    "next_image": "Próxima imagem"
+    "next_image": "Próxima imagem",
+    "hide_post": "Ocultar esta publicação",
+    "less_similar": "Ver menos posts como esse",
+    "less_author": "Ver menos de @{{username}}",
+    "feed_action_error": "Não foi possível salvar seu ajuste. Tente novamente."
   },
   "bookmarks": {
     "title": "Itens salvos",
@@ -153,7 +157,21 @@
     "load_more": "Carregar mais",
     "loading": "Carregando publicações...",
     "empty": "Nenhuma publicação ainda. Siga alguém para ver atualizações!",
-    "empty_poetic": "Ainda quieto por aqui. Siga alguém para ver o que está florescendo. 🌸"
+    "empty_poetic": "Ainda quieto por aqui. Siga alguém para ver o que está florescendo. 🌸",
+    "reason": {
+      "following": "De quem você segue",
+      "recommended": "Recomendado para você",
+      "pinned": "Em destaque",
+      "explore": "Descoberta da comunidade",
+      "hashtag_affinity": "Porque você curte #{{tag}}",
+      "saved_by_following": "Salvo por pessoas que você segue",
+      "new_author": "Novo autor para descobrir"
+    },
+    "feedback_saved": "Ajuste salvo",
+    "undo": "Desfazer",
+    "feedback_error": "Não foi possível salvar seu ajuste.",
+    "undo_error": "Não foi possível desfazer o ajuste.",
+    "dismiss_toast": "Fechar aviso"
   },
   "profile": {
     "title": "Perfil",
@@ -346,7 +364,30 @@
     "delete_confirm_username_placeholder": "Seu @username",
     "deleting_account": "Excluindo conta...",
     "delete_account_error": "Erro ao excluir conta. Verifique os dados e tente novamente.",
-    "delete_success": "Conta excluída com sucesso."
+    "delete_success": "Conta excluída com sucesso.",
+    "feed": "Feed",
+    "feed_nav_desc": "Personalização do Para você e seus ajustes",
+    "feed_title": "Preferências do Feed",
+    "feed_subtitle": "Controle se a aba Para você aparece no seu feed e gerencie seus ajustes.",
+    "feed_algorithmic_title": "Aba \"Para você\" personalizada",
+    "feed_algorithmic_desc": "Quando ativado, exibe a aba Para você ordenada com base nas suas interações. Ao desativar, a aba é ocultada e seu histórico anterior é apagado automaticamente, sem afetar o Explorar.",
+    "feed_saved": "Preferências atualizadas.",
+    "feed_disabled_history_cleared": "Feed \"Para você\" desativado e histórico anterior apagado automaticamente.",
+    "feed_disabled_history_partial_error": "Feed desativado, mas não foi possível apagar todo o histórico agora. Tente novamente mais tarde.",
+    "feed_error_saving": "Erro ao salvar preferência do feed.",
+    "feed_disabled_notice_title": "O que acontece com o \"Para você\" desativado",
+    "feed_disabled_notice_body": "A aba \"Para você\" deixa de aparecer na sua timeline, nenhuma impressão é registrada para perfilamento e seu histórico anterior de visualizações e ajustes foi apagado automaticamente. A aba \"Seguindo\" e o \"Explorar\" continuam funcionando normalmente.",
+    "feed_disabled_notice_reenable": "Você pode reativar o \"Para você\" a qualquer momento ligando esta opção acima (a personalização recomeçará do zero).",
+    "feed_adjustments_title": "Seus ajustes no feed",
+    "feed_adjustments_desc": "Publicações ocultadas ou sinalizadas para aparecer menos no Para você.",
+    "feed_feedbacks_empty": "Nenhum ajuste salvo no feed no momento.",
+    "feed_feedbacks_error": "Não foi possível carregar ou atualizar seus ajustes.",
+    "feed_post_removed": "Publicação removida (sem efeito)",
+    "feed_item_hide_post": "Publicação ocultada",
+    "feed_item_less_similar": "Ver menos posts parecidos",
+    "feed_item_less_author_named": "Ver menos de @{{username}}",
+    "feed_item_less_author_generic": "Ver menos de um autor",
+    "feed_remove_adjustment": "Remover"
   },
   "comments": {
     "title": "Comentários",

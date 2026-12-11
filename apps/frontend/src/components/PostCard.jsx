@@ -15,18 +15,23 @@ import {
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
+  ThumbsDown,
+  UserMinus,
+  Sparkles,
 } from "lucide-react";
 import { HeartIcon, SpeechBubbleIcon, BookmarkIcon } from "./CommentIcons";
 import { RichText } from "./RichText";
 import { MediaViewer } from "./MediaAttachment";
 import { ReportModal } from "./ReportModal";
 import { formatDistanceToNow } from "../utils/date";
+import { getFeedReasonKey } from "../utils/feed";
 import { useAuth } from "../hooks/useAuth";
 import {
   editPost,
   deletePost,
   muteUser,
   blockUser,
+  createFeedFeedback,
   api,
 } from "../services/api";
 
@@ -256,6 +261,11 @@ export function PostCard({
   onDelete,
   onViewHidden,
   currentUser,
+  showFeedReason = false,
+  feedReason,
+  feedExplanation,
+  onFeedAction,
+  impressionRef,
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -302,6 +312,9 @@ export function PostCard({
   const [isDeleting, setIsDeleting] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [feedActionPending, setFeedActionPending] = useState(false);
+  const [feedActionError, setFeedActionError] = useState("");
+  const feedActionPendingRef = useRef(false);
   const [isMuted, setIsMuted] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   // Onda 9: lightbox
@@ -659,14 +672,57 @@ export function PostCard({
     ? `${contentText.slice(0, MAX_COLLAPSED_LENGTH)}...`
     : contentText;
 
+  const reasonInfo = showFeedReason ? getFeedReasonKey(feedReason, feedExplanation) : null;
+
+  const handleFeedFeedbackAction = async (e, feedbackType) => {
+    e.stopPropagation();
+    if (feedActionPendingRef.current) return;
+    feedActionPendingRef.current = true;
+    setFeedActionPending(true);
+    setFeedActionError("");
+    setShowMenu(false);
+
+    try {
+      if (onFeedAction) {
+        await onFeedAction({ feedbackType, post });
+      } else {
+        await createFeedFeedback({ feedback_type: feedbackType, post_id: post.id });
+      }
+    } catch {
+      setFeedActionError(t("post.feed_action_error"));
+    } finally {
+      feedActionPendingRef.current = false;
+      setFeedActionPending(false);
+    }
+  };
+
   return (
     <article
+      ref={impressionRef}
       data-testid="post-card"
       onClick={handleCardClick}
       className={`bg-zinc-900 border border-zinc-800/80 rounded-2xl p-5 hover:border-zinc-700 hover:bg-zinc-900/90 transition-all relative shadow-sm ${
         isDetail ? "" : "cursor-pointer"
       }`}
     >
+      {reasonInfo && (
+        <div
+          data-testid="post-feed-reason"
+          className="flex items-center gap-1.5 text-[11px] text-zinc-400 mb-2"
+        >
+          <Sparkles size={12} className="text-pink-400/80 shrink-0" />
+          <span>{t(reasonInfo.key, reasonInfo.params)}</span>
+        </div>
+      )}
+      {feedActionError && (
+        <p
+          data-testid="post-feed-action-error"
+          onClick={(e) => e.stopPropagation()}
+          className="text-xs text-rose-400 bg-rose-950/30 border border-rose-900/50 rounded-lg px-3 py-1.5 mb-2"
+        >
+          {feedActionError}
+        </p>
+      )}
       <header className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-3">
           <Link
@@ -790,6 +846,36 @@ export function PostCard({
                     </>
                   ) : (
                     <>
+                      <button
+                        type="button"
+                        data-testid="post-hide-btn"
+                        disabled={feedActionPending}
+                        onClick={(e) => handleFeedFeedbackAction(e, "hide_post")}
+                        className="w-full flex items-center gap-2 px-3.5 py-2 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 text-xs transition disabled:opacity-50"
+                      >
+                        <EyeOff size={14} />
+                        <span>{t("post.hide_post")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="post-less-similar-btn"
+                        disabled={feedActionPending}
+                        onClick={(e) => handleFeedFeedbackAction(e, "less_similar")}
+                        className="w-full flex items-center gap-2 px-3.5 py-2 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 text-xs transition disabled:opacity-50"
+                      >
+                        <ThumbsDown size={14} />
+                        <span>{t("post.less_similar")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="post-less-author-btn"
+                        disabled={feedActionPending}
+                        onClick={(e) => handleFeedFeedbackAction(e, "less_author")}
+                        className="w-full flex items-center gap-2 px-3.5 py-2 text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 text-xs transition border-b border-zinc-800/80 disabled:opacity-50"
+                      >
+                        <UserMinus size={14} />
+                        <span>{t("post.less_author", { username: authorName })}</span>
+                      </button>
                       <button
                         type="button"
                         data-testid="post-mute-btn"

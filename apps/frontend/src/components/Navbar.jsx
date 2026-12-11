@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext, useCallback } from "react";
-import { Link, useNavigate, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { APP_NAME } from "../config/brand";
 import { AuthContext } from "../hooks/useAuth";
@@ -13,7 +13,6 @@ import {
   Bookmark,
   Settings,
   User,
-  LogOut,
   ShieldCheck,
 } from "lucide-react";
 
@@ -110,15 +109,9 @@ function NavItem({ to, icon: Icon, label, exact = false, badge = 0 }) {
 
 export function Navbar() {
   const { t } = useTranslation();
-  const { user, logout } = useSafeAuth();
-  const navigate = useNavigate();
+  const { user } = useSafeAuth();
   const { pathname } = useLocation();
   const notifBadge = useNotificationBadge(Boolean(user));
-
-  const handleLogout = async () => {
-    await logout();
-    navigate("/login");
-  };
 
   if (!user) {
     const hideAuthButtons = pathname === "/login";
@@ -190,20 +183,6 @@ export function Navbar() {
             <NotificationBell />
           </div>
         </nav>
-
-        {/* Logout */}
-        <div className="pt-4 border-t border-zinc-800/60">
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-zinc-400 hover:bg-rose-950/40 hover:text-rose-400 transition-all group"
-            type="button"
-          >
-            <span className="shrink-0 flex items-center justify-center w-6 h-6">
-              <LogOut size={18} className="group-hover:scale-105 transition-transform" />
-            </span>
-            <span>{t("auth.logout")}</span>
-          </button>
-        </div>
       </aside>
 
       {/* Barra inferior mobile */}

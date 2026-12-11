@@ -499,3 +499,62 @@ export async function deleteAdminFeatureFlag(key) {
   return res.data;
 }
 
+// ----------------------------------------------------------------------------
+// API do Feed Algorítmico "Para Você", Feedback, Impressões e LGPD (Wave 11c)
+// ----------------------------------------------------------------------------
+
+const MAX_IMPRESSIONS_BATCH = 50;
+
+export async function getForYouFeed({ cursor = null, limit = 20, signal } = {}) {
+  const params = new URLSearchParams();
+  if (cursor) params.set("cursor", String(cursor));
+  params.set("limit", String(limit));
+  const config = signal ? { signal } : undefined;
+  const res = await api.get(`/api/feed/for-you/?${params.toString()}`, config);
+  return res.data;
+}
+
+export async function getFeedFeedbacks({ signal } = {}) {
+  const config = signal ? { signal } : undefined;
+  const res = await api.get("/api/feed/feedback/", config);
+  return res.data;
+}
+
+export async function createFeedFeedback({ feedback_type, post_id = null, value = "" }) {
+  const res = await api.post("/api/feed/feedback/", {
+    feedback_type,
+    post_id,
+    value,
+  });
+  return res.data;
+}
+
+export async function deleteFeedFeedback(id) {
+  const res = await api.delete(`/api/feed/feedback/${id}/`);
+  return res.data;
+}
+
+export async function deleteFeedHistory() {
+  const res = await api.delete("/api/feed/history/");
+  return res.data;
+}
+
+export async function recordFeedImpressions(items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { recorded: 0 };
+  }
+  let totalRecorded = 0;
+  for (let i = 0; i < items.length; i += MAX_IMPRESSIONS_BATCH) {
+    const chunk = items.slice(i, i + MAX_IMPRESSIONS_BATCH);
+    const res = await api.post("/api/feed/impressions/", { items: chunk });
+    totalRecorded += Number(res?.data?.recorded ?? 0);
+  }
+  return { recorded: totalRecorded };
+}
+
+export async function getFeedTransparency({ signal } = {}) {
+  const config = signal ? { signal } : undefined;
+  const res = await api.get("/api/feed/transparency/", config);
+  return res.data;
+}
+

@@ -107,7 +107,11 @@
     "open_image": "Open image full size",
     "close_lightbox": "Close viewer",
     "prev_image": "Previous image",
-    "next_image": "Next image"
+    "next_image": "Next image",
+    "hide_post": "Hide this post",
+    "less_similar": "See fewer posts like this",
+    "less_author": "See less from @{{username}}",
+    "feed_action_error": "Could not save your preference. Please try again."
   },
   "bookmarks": {
     "title": "Saved posts",
@@ -153,7 +157,21 @@
     "load_more": "Load more",
     "loading": "Loading posts...",
     "empty": "No posts yet. Follow someone to see their updates!",
-    "empty_poetic": "Still quiet here. Follow someone to see what's blossoming. 🌸"
+    "empty_poetic": "Still quiet here. Follow someone to see what's blossoming. 🌸",
+    "reason": {
+      "following": "From someone you follow",
+      "recommended": "Recommended for you",
+      "pinned": "Featured",
+      "explore": "Community discovery",
+      "hashtag_affinity": "Because you like #{{tag}}",
+      "saved_by_following": "Saved by people you follow",
+      "new_author": "New creator to discover"
+    },
+    "feedback_saved": "Preference saved",
+    "undo": "Undo",
+    "feedback_error": "Could not save your preference.",
+    "undo_error": "Could not undo preference.",
+    "dismiss_toast": "Dismiss notification"
   },
   "profile": {
     "title": "Profile",
@@ -346,7 +364,30 @@
     "delete_confirm_username_placeholder": "Your @username",
     "deleting_account": "Deleting account...",
     "delete_account_error": "Error deleting account. Please check your details and try again.",
-    "delete_success": "Account deleted successfully."
+    "delete_success": "Account deleted successfully.",
+    "feed": "Feed",
+    "feed_nav_desc": "For you personalization & saved adjustments",
+    "feed_title": "Feed Preferences",
+    "feed_subtitle": "Control whether the For you tab appears in your feed and manage your adjustments.",
+    "feed_algorithmic_title": "Personalized \"For you\" tab",
+    "feed_algorithmic_desc": "When enabled, shows the For you tab ranked by your interactions. Turning it off hides the tab and automatically clears your previous history, without affecting Explore.",
+    "feed_saved": "Preferences updated.",
+    "feed_disabled_history_cleared": "\"For you\" feed turned off and previous history automatically cleared.",
+    "feed_disabled_history_partial_error": "Feed turned off, but we could not clear all history right now. Please try again later.",
+    "feed_error_saving": "Error saving feed preference.",
+    "feed_disabled_notice_title": "What happens when \"For you\" is turned off",
+    "feed_disabled_notice_body": "The \"For you\" tab no longer appears in your timeline, no impressions are recorded for profiling, and your previous viewing history and adjustments were automatically deleted. Your \"Following\" and \"Explore\" tabs continue working normally.",
+    "feed_disabled_notice_reenable": "You can turn \"For you\" back on anytime by enabling this option above (personalization will start fresh).",
+    "feed_adjustments_title": "Your feed adjustments",
+    "feed_adjustments_desc": "Posts hidden or marked to appear less often in For you.",
+    "feed_feedbacks_empty": "No saved feed adjustments right now.",
+    "feed_feedbacks_error": "Could not load or update your adjustments.",
+    "feed_post_removed": "Post removed (no effect)",
+    "feed_item_hide_post": "Hidden post",
+    "feed_item_less_similar": "See fewer similar posts",
+    "feed_item_less_author_named": "See less from @{{username}}",
+    "feed_item_less_author_generic": "See less from an author",
+    "feed_remove_adjustment": "Remove"
   },
   "comments": {
     "title": "Comments",
