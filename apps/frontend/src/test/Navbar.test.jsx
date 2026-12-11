@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, screen, waitFor, act } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Navbar } from "../components/Navbar";
 import { AuthContext } from "../hooks/useAuth";
@@ -43,20 +43,18 @@ describe("Navbar Component", () => {
     expect(screen.getByText("Perfil")).toBeInTheDocument();
     expect(screen.queryByText("Círculo")).not.toBeInTheDocument();
     expect(screen.queryByText("Pedidos")).not.toBeInTheDocument();
-    expect(screen.getByText("Sair")).toBeInTheDocument();
+    expect(screen.queryByText("Sair")).not.toBeInTheDocument();
     expect(screen.getByTestId("mock-notification-bell")).toBeInTheDocument();
   });
 
-  it("2. Executa logout ao clicar no botão sair", async () => {
+  it("2. Não exibe botão de Sair na barra lateral (logout fica em Configurações)", () => {
     const mockLogout = vi.fn().mockResolvedValue();
     renderNavbar({ username: "alice" }, mockLogout);
 
-    const logoutBtn = screen.getByText("Sair");
-    fireEvent.click(logoutBtn);
-
-    await waitFor(() => {
-      expect(mockLogout).toHaveBeenCalledTimes(1);
-    });
+    expect(screen.queryByRole("button", { name: "Sair" })).not.toBeInTheDocument();
+    const settingsLinks = screen.getAllByRole("link", { name: "Configurações" });
+    expect(settingsLinks.length).toBeGreaterThanOrEqual(1);
+    settingsLinks.forEach((el) => expect(el).toHaveAttribute("href", "/settings"));
   });
 
   it("3. Renderiza botões de Entrar e Cadastrar para visitante anônimo", () => {

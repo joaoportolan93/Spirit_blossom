@@ -5,14 +5,15 @@ import { useTranslation } from "react-i18next";
  *
  * @param {"following"|"for_you"} activeTab
  * @param {(tab: "following"|"for_you") => void} onTabChange
+ * @param {boolean} [showForYou=true]
  */
-export function FeedTabs({ activeTab, onTabChange }) {
+export function FeedTabs({ activeTab, onTabChange, showForYou = true }) {
   const { t } = useTranslation();
 
-  const tabs = [
-    { id: "following", label: t("feed.following", "Seguindo") },
-    { id: "for_you", label: t("feed.for_you", "Para você") },
-  ];
+  const tabs = [{ id: "following", label: t("feed.following", "Seguindo") }];
+  if (showForYou) {
+    tabs.push({ id: "for_you", label: t("feed.for_you", "Para você") });
+  }
 
   return (
     <div
