@@ -211,3 +211,31 @@ class TestProfileHighlightsAPI:
 
         # Anônimo toma 401
         assert APIClient().post("/api/social/highlights/", {}, format="json").status_code == 401
+
+    def test_entrega_protegida_da_foto_do_highlight(self, settings, tmp_path):
+        settings.MEDIA_ROOT = tmp_path
+        owner = UserFactory(username="fotografa")
+        viewer = UserFactory()
+        blocked = UserFactory()
+        BlockFactory(blocker=owner, blocked=blocked)
+
+        prof = UserProfile.objects.get(user=owner)
+        prof.is_private = True
+        prof.save(update_fields=["is_private"])
+
+        r_photo = _client_for(owner).post(
+            "/api/social/highlights/",
+            {"kind": "photo", "caption": "Capa", "image": _make_png("capa.png")},
+            format="multipart",
+        )
+        assert r_photo.status_code == status.HTTP_201_CREATED
+        image_url = r_photo.json()["image_url"]
+        assert "/api/media/profile_highlights/" in image_url
+
+        media_path = image_url.split("http://testserver", 1)[-1]
+        assert _client_for(owner).get(media_path).status_code == 200
+        assert _client_for(viewer).get(media_path).status_code == 404
+        assert _client_for(blocked).get(media_path).status_code == 404
+
+        FollowFactory(follower=viewer, followed=owner, status="active")
+        assert _client_for(viewer).get(media_path).status_code == 200

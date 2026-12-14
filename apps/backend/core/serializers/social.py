@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from core.models import Follow, ProfileHighlight
-from core.serializers.posts import PostSerializer
+from core.serializers.posts import PostSerializer, _build_protected_media_url
 
 
 class FollowSerializer(serializers.ModelSerializer):
@@ -46,7 +46,7 @@ class ProfileHighlightSerializer(serializers.ModelSerializer):
 
     def get_image_url(self, obj) -> str | None:
         if obj.kind == ProfileHighlight.Kind.PHOTO and obj.image:
-            return obj.image.url
+            return _build_protected_media_url(obj.image, self.context.get("request"))
         return None
 
     def get_post(self, obj):
