@@ -111,7 +111,9 @@
     "hide_post": "Hide this post",
     "less_similar": "See fewer posts like this",
     "less_author": "See less from @{{username}}",
-    "feed_action_error": "Could not save your preference. Please try again."
+    "feed_action_error": "Could not save your preference. Please try again.",
+    "pin_highlight": "Pin to profile highlights",
+    "unpin_highlight": "Unpin from highlights"
   },
   "bookmarks": {
     "title": "Saved posts",
@@ -215,7 +217,37 @@
     "banner": "Profile banner",
     "change_banner": "Change banner",
     "remove_banner": "Remove banner",
-    "more_account_settings": "More account settings"
+    "more_account_settings": "More account settings",
+    "highlights_aria": "Profile highlights",
+    "highlights_title": "Pinned ({{count}}/{{max}})",
+    "highlights_drag_hint": "Drag to see more",
+    "highlights_prev": "Previous highlights",
+    "highlights_next": "Next highlights",
+    "highlights_add": "Pin",
+    "highlights_add_photo": "Pin photo",
+    "highlights_empty_owner": "No highlights yet. Click \"+ Pin\" or use the \"…\" menu on any post (up to 5).",
+    "highlights_modal_title": "Pin to highlights",
+    "highlights_tab_post": "Post",
+    "highlights_tab_photo": "Photo",
+    "highlights_search_placeholder": "Search your posts by text...",
+    "highlights_search_empty": "No matching posts found.",
+    "highlights_already_pinned": "Pinned",
+    "highlights_pin_action": "Pin",
+    "highlights_post_badge": "Pinned post",
+    "highlights_photo_badge": "Pinned photo",
+    "highlights_post_media_fallback": "Pinned media post",
+    "highlights_click_zoom": "Click to zoom",
+    "highlights_unpin": "Unpin",
+    "highlights_photo_modal_title": "Pin photo to highlights",
+    "highlights_choose_image": "Click to choose an image",
+    "highlights_image_hint": "PNG, JPG or WebP up to 5 MB",
+    "highlights_photo_required": "Choose an image before saving.",
+    "highlights_caption_placeholder": "Optional short caption (up to 120 chars)...",
+    "highlights_pin_photo_submit": "Pin photo",
+    "highlights_limit_reached": "Limit of 5 pinned items reached — unpin one.",
+    "highlights_pinned_toast": "Post pinned to highlights.",
+    "highlights_unpinned_toast": "Highlight removed.",
+    "highlights_read_more": "Read more"
   },
   "follow_requests": {
     "title": "Follow Requests",
@@ -434,6 +466,7 @@
   "common": {
     "loading": "Loading...",
     "back": "Back",
+    "cancel": "Cancel",
     "genericError": "Error loading data."
   },
   "errors": {

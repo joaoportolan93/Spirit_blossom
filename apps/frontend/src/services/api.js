@@ -558,3 +558,33 @@ export async function getFeedTransparency({ signal } = {}) {
   return res.data;
 }
 
+// ----------------------------------------------------------------------------
+// API de Destaques / Fixados do Perfil (Wave 12)
+// ----------------------------------------------------------------------------
+
+export async function createProfileHighlight(payload) {
+  if (typeof FormData !== "undefined" && payload instanceof FormData) {
+    const res = await api.post("/api/social/highlights/", payload, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res.data;
+  }
+  if (payload?.image) {
+    const fd = new FormData();
+    fd.append("kind", "photo");
+    fd.append("image", payload.image);
+    if (payload.caption) fd.append("caption", payload.caption);
+    const res = await api.post("/api/social/highlights/", fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res.data;
+  }
+  const res = await api.post("/api/social/highlights/", payload);
+  return res.data;
+}
+
+export async function deleteProfileHighlight(highlightId) {
+  const res = await api.delete(`/api/social/highlights/${highlightId}/`);
+  return res.data;
+}
+

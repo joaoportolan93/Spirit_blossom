@@ -18,6 +18,7 @@ import {
   ThumbsDown,
   UserMinus,
   Sparkles,
+  Pin,
 } from "lucide-react";
 import { HeartIcon, SpeechBubbleIcon, BookmarkIcon } from "./CommentIcons";
 import { RichText } from "./RichText";
@@ -266,6 +267,8 @@ export function PostCard({
   feedExplanation,
   onFeedAction,
   impressionRef,
+  onToggleHighlight,
+  isHighlighted = false,
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -696,6 +699,22 @@ export function PostCard({
     }
   };
 
+  const handlePinHighlightClick = async (e) => {
+    e.stopPropagation();
+    if (!onToggleHighlight || feedActionPendingRef.current) return;
+    feedActionPendingRef.current = true;
+    setFeedActionPending(true);
+    setShowMenu(false);
+    try {
+      await onToggleHighlight(post, isHighlighted);
+    } catch {
+      // erro tratado pelo container (toast)
+    } finally {
+      feedActionPendingRef.current = false;
+      setFeedActionPending(false);
+    }
+  };
+
   return (
     <article
       ref={impressionRef}
@@ -809,6 +828,26 @@ export function PostCard({
                 >
                   {isOwner ? (
                     <>
+                      {onToggleHighlight && (
+                        <button
+                          type="button"
+                          data-testid="post-pin-highlight-btn"
+                          disabled={feedActionPending}
+                          onClick={handlePinHighlightClick}
+                          className={`w-full flex items-center gap-2 px-3.5 py-2 text-xs transition border-b border-zinc-800/80 disabled:opacity-50 ${
+                            isHighlighted
+                              ? "text-pink-400 hover:bg-zinc-800"
+                              : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"
+                          }`}
+                        >
+                          <Pin size={14} />
+                          <span>
+                            {isHighlighted
+                              ? t("post.unpin_highlight")
+                              : t("post.pin_highlight")}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         data-testid="post-edit-btn"

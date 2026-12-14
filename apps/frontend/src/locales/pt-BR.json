@@ -111,7 +111,9 @@
     "hide_post": "Ocultar esta publicação",
     "less_similar": "Ver menos posts como esse",
     "less_author": "Ver menos de @{{username}}",
-    "feed_action_error": "Não foi possível salvar seu ajuste. Tente novamente."
+    "feed_action_error": "Não foi possível salvar seu ajuste. Tente novamente.",
+    "pin_highlight": "Fixar nos destaques",
+    "unpin_highlight": "Desafixar dos destaques"
   },
   "bookmarks": {
     "title": "Itens salvos",
@@ -215,7 +217,37 @@
     "banner": "Capa do perfil",
     "change_banner": "Alterar capa",
     "remove_banner": "Remover capa",
-    "more_account_settings": "Mais configurações de conta"
+    "more_account_settings": "Mais configurações de conta",
+    "highlights_aria": "Fixados no perfil",
+    "highlights_title": "Fixados ({{count}}/{{max}})",
+    "highlights_drag_hint": "Arraste para ver mais",
+    "highlights_prev": "Destaques anteriores",
+    "highlights_next": "Próximos destaques",
+    "highlights_add": "Fixar",
+    "highlights_add_photo": "Fixar foto",
+    "highlights_empty_owner": "Nenhum destaque ainda. Clique em \"+ Fixar\" ou use o menu \"…\" de um post (até 5).",
+    "highlights_modal_title": "Fixar nos destaques",
+    "highlights_tab_post": "Publicação",
+    "highlights_tab_photo": "Foto",
+    "highlights_search_placeholder": "Pesquisar publicações pelo texto...",
+    "highlights_search_empty": "Nenhuma publicação encontrada.",
+    "highlights_already_pinned": "Fixado",
+    "highlights_pin_action": "Fixar",
+    "highlights_post_badge": "Post fixado",
+    "highlights_photo_badge": "Foto fixada",
+    "highlights_post_media_fallback": "Publicação com mídia fixada",
+    "highlights_click_zoom": "Clique para ampliar",
+    "highlights_unpin": "Desafixar",
+    "highlights_photo_modal_title": "Fixar foto nos destaques",
+    "highlights_choose_image": "Clique para escolher uma imagem",
+    "highlights_image_hint": "PNG, JPG ou WebP até 5 MB",
+    "highlights_photo_required": "Escolha uma imagem antes de salvar.",
+    "highlights_caption_placeholder": "Legenda curta opcional (até 120 caracteres)...",
+    "highlights_pin_photo_submit": "Fixar foto",
+    "highlights_limit_reached": "Limite de 5 fixados atingido — desafixe um.",
+    "highlights_pinned_toast": "Publicação fixada nos destaques.",
+    "highlights_unpinned_toast": "Destaque removido.",
+    "highlights_read_more": "Ler mais"
   },
   "follow_requests": {
     "title": "Pedidos de Seguir",
@@ -434,6 +466,7 @@
   "common": {
     "loading": "Carregando...",
     "back": "Voltar",
+    "cancel": "Cancelar",
     "genericError": "Erro ao carregar dados."
   },
   "errors": {

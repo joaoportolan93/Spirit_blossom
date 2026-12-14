@@ -80,6 +80,8 @@ from core.views.social import (
     ProfileDetailView,
     ProfileFollowersView,
     ProfileFollowingView,
+    ProfileHighlightDetailView,
+    ProfileHighlightListCreateView,
     ProfileLikesView,
     ProfileMediaView,
 )
@@ -153,6 +155,16 @@ social_patterns = [
     ),
     path("close-friends/<str:username>/", CloseFriendsView.as_view(), name="close-friends"),
     path("profile/<str:username>/", ProfileDetailView.as_view(), name="profile"),
+    path(
+        "highlights/",
+        ProfileHighlightListCreateView.as_view(),
+        name="profile_highlights",
+    ),
+    path(
+        "highlights/<uuid:pk>/",
+        ProfileHighlightDetailView.as_view(),
+        name="profile_highlight_detail",
+    ),
     path("profile/<str:username>/media/", ProfileMediaView.as_view(), name="profile_media"),
     path("profile/<str:username>/likes/", ProfileLikesView.as_view(), name="profile_likes"),
     path(

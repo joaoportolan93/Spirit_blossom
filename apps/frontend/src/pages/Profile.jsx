@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Lock, Pencil } from "lucide-react";
 import {
   api,
+  createProfileHighlight,
+  deleteProfileHighlight,
   getBookmarkedPosts,
   getProfileMedia,
   unblockUser,
@@ -14,6 +16,7 @@ import { FollowButton } from "../components/FollowButton";
 import { ReportModal } from "../components/ReportModal";
 import { ProfileStats } from "../components/profile/ProfileStats";
 import { ProfileStickyHeader } from "../components/profile/ProfileStickyHeader";
+import { ProfileHighlightsCarousel } from "../components/profile/ProfileHighlightsCarousel";
 import { FollowersModal } from "../components/profile/FollowersModal";
 import { EditProfileModal } from "../components/profile/EditProfileModal";
 
@@ -46,6 +49,7 @@ export function Profile() {
 
   const [profile, setProfile] = useState(null);
   const [posts, setPosts] = useState([]);
+  const [highlights, setHighlights] = useState([]);
   const [mediaPosts, setMediaPosts] = useState([]);
   const [savedPosts, setSavedPosts] = useState([]);
   const [likedPosts, setLikedPosts] = useState([]);
@@ -78,6 +82,7 @@ export function Profile() {
       const data = profileRes.data;
       setProfile(data);
       setPosts(Array.isArray(data.posts) ? data.posts : []);
+      setHighlights(Array.isArray(data.highlights) ? data.highlights : []);
     } catch (err) {
       if (err.response?.status === 404) {
         setError("Perfil não encontrado.");
@@ -492,6 +497,38 @@ export function Profile() {
 
           {activeTab === "posts" && (
             <div className="space-y-4">
+              <ProfileHighlightsCarousel
+                highlights={highlights}
+                posts={posts}
+                username={resolvedUsername}
+                isOwnProfile={isOwnProfile}
+                onPinPost={async (targetPost) => {
+                  const created = await createProfileHighlight({
+                    kind: "post",
+                    post_id: targetPost.id,
+                  });
+                  setHighlights((prev) => [...prev, created]);
+                  setToast({ message: t("profile.highlights_pinned_toast"), type: "highlight" });
+                }}
+                onUnpin={async (highlightId) => {
+                  try {
+                    await deleteProfileHighlight(highlightId);
+                    setHighlights((prev) => prev.filter((item) => item.id !== highlightId));
+                    setToast({ message: t("profile.highlights_unpinned_toast"), type: "highlight" });
+                  } catch (err) {
+                    setToast({
+                      message: err?.response?.data?.detail || t("errors.generic"),
+                      type: "error",
+                    });
+                  }
+                }}
+                onAddPhoto={async ({ image, caption }) => {
+                  const created = await createProfileHighlight({ image, caption });
+                  setHighlights((prev) => [...prev, created]);
+                  setToast({ message: t("profile.highlights_pinned_toast"), type: "highlight" });
+                }}
+              />
+
               {posts.length === 0 ? (
                 <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-8 text-center">
                   <p className="text-sm text-zinc-500">
@@ -499,7 +536,57 @@ export function Profile() {
                   </p>
                 </div>
               ) : (
-                posts.map((post) => <PostCard key={post.id} post={post} />)
+                posts.map((post) => {
+                  const existingHighlight = highlights.find(
+                    (h) => h.kind === "post" && h.post?.id === post.id
+                  );
+                  return (
+                    <PostCard
+                      key={post.id}
+                      post={post}
+                      onDelete={(deletedId) => {
+                        setPosts((prev) => prev.filter((p) => p.id !== deletedId));
+                        setHighlights((prev) =>
+                          prev.filter((h) => !(h.kind === "post" && h.post?.id === deletedId))
+                        );
+                      }}
+                      isHighlighted={Boolean(existingHighlight)}
+                      onToggleHighlight={
+                        isOwnProfile
+                          ? async (targetPost, currentlyHighlighted) => {
+                              try {
+                                if (currentlyHighlighted && existingHighlight) {
+                                  await deleteProfileHighlight(existingHighlight.id);
+                                  setHighlights((prev) =>
+                                    prev.filter((item) => item.id !== existingHighlight.id)
+                                  );
+                                  setToast({
+                                    message: t("profile.highlights_unpinned_toast"),
+                                    type: "highlight",
+                                  });
+                                } else {
+                                  const created = await createProfileHighlight({
+                                    kind: "post",
+                                    post_id: targetPost.id,
+                                  });
+                                  setHighlights((prev) => [...prev, created]);
+                                  setToast({
+                                    message: t("profile.highlights_pinned_toast"),
+                                    type: "highlight",
+                                  });
+                                }
+                              } catch (err) {
+                                setToast({
+                                  message: err?.response?.data?.detail || t("errors.generic"),
+                                  type: "error",
+                                });
+                              }
+                            }
+                          : undefined
+                      }
+                    />
+                  );
+                })
               )}
             </div>
           )}

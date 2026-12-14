@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
-from core.models import Follow
+from core.models import Follow, ProfileHighlight
+from core.serializers.posts import PostSerializer
 
 
 class FollowSerializer(serializers.ModelSerializer):
@@ -28,4 +29,27 @@ class FollowRequestSerializer(serializers.ModelSerializer):
         profile = getattr(obj.follower, "profile", None)
         if profile and profile.avatar:
             return profile.avatar.url
+        return None
+
+
+class ProfileHighlightSerializer(serializers.ModelSerializer):
+    """Serializer público/autenticado para os cards fixados do perfil (post ou foto)."""
+
+    id = serializers.UUIDField(read_only=True)
+    image_url = serializers.SerializerMethodField()
+    post = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProfileHighlight
+        fields = ("id", "kind", "position", "caption", "image_url", "post", "created_at")
+        read_only_fields = fields
+
+    def get_image_url(self, obj) -> str | None:
+        if obj.kind == ProfileHighlight.Kind.PHOTO and obj.image:
+            return obj.image.url
+        return None
+
+    def get_post(self, obj):
+        if obj.kind == ProfileHighlight.Kind.POST and obj.post is not None:
+            return PostSerializer(obj.post, context=self.context).data
         return None

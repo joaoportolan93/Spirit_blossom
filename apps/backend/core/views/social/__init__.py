@@ -16,7 +16,13 @@ from .follows import (
     ProfileFollowersView,
     ProfileFollowingView,
 )
-from .profiles import ProfileDetailView, ProfileLikesView, ProfileMediaView
+from .profiles import (
+    ProfileDetailView,
+    ProfileHighlightDetailView,
+    ProfileHighlightListCreateView,
+    ProfileLikesView,
+    ProfileMediaView,
+)
 from .relationships import (
     BlockedUsersListView,
     BlockView,
@@ -40,6 +46,8 @@ __all__ = [
     "ProfileDetailView",
     "ProfileFollowersView",
     "ProfileFollowingView",
+    "ProfileHighlightDetailView",
+    "ProfileHighlightListCreateView",
     "ProfileLikesView",
     "ProfileMediaView",
 ]

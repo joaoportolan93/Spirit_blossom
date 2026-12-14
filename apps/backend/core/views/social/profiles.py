@@ -7,7 +7,13 @@ from rest_framework.views import APIView
 
 from core.models import PostLike
 from core.serializers.posts import PostSerializer
+from core.serializers.social import ProfileHighlightSerializer
 from core.services.posts import list_profile_media_posts
+from core.services.social import (
+    list_profile_highlights,
+    pin_profile_highlight,
+    unpin_profile_highlight,
+)
 from core.utils.visibility import (
     can_view_likes_tab,
     can_view_profile,
@@ -70,6 +76,7 @@ class ProfileDetailView(APIView):
                     "following_count": 0,
                     **relationship,
                     "posts": [],
+                    "highlights": [],
                 },
                 status=status.HTTP_200_OK,
             )
@@ -82,6 +89,10 @@ class ProfileDetailView(APIView):
             .order_by("-id")[:20]
         )
         posts_data = PostSerializer(posts_qs, many=True, context={"request": request}).data
+        highlights_qs = list_profile_highlights(viewer=request.user, target_user=target)
+        highlights_data = ProfileHighlightSerializer(
+            highlights_qs, many=True, context={"request": request}
+        ).data
 
         return Response(
             {
@@ -97,6 +108,7 @@ class ProfileDetailView(APIView):
                 **counters,
                 **relationship,
                 "posts": posts_data,
+                "highlights": highlights_data,
             },
             status=status.HTTP_200_OK,
         )
@@ -160,3 +172,45 @@ class ProfileLikesView(APIView):
         )
         posts_data = PostSerializer(posts_qs, many=True, context={"request": request}).data
         return Response(posts_data, status=status.HTTP_200_OK)
+
+
+class ProfileHighlightListCreateView(APIView):
+    """POST /api/social/highlights/ — Fixa post próprio ou foto avulsa (máx. 5)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        kind = request.data.get("kind", "")
+        post_id = request.data.get("post_id")
+        image_file = request.FILES.get("image")
+        caption = request.data.get("caption", "")
+
+        try:
+            highlight = pin_profile_highlight(
+                user=request.user,
+                kind=kind,
+                post_id=post_id,
+                image_file=image_file,
+                caption=caption,
+            )
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response(
+            ProfileHighlightSerializer(highlight, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ProfileHighlightDetailView(APIView):
+    """DELETE /api/social/highlights/<pk>/ — Desafixa card do perfil do usuário."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        if not unpin_profile_highlight(user=request.user, highlight_id=pk):
+            return Response(
+                {"detail": "Destaque não encontrado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
