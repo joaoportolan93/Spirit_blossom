@@ -8,7 +8,7 @@ from .feed import FeedFeedback, PostEmbedding, PostImpression
 from .moderation import ModerationLog, PermanentBanRecord, Report
 from .notifications import Notification, PushDevice
 from .posts import Draft, DraftMedia, Hashtag, Post, PostBookmark, PostLike, PostMedia
-from .social import Block, Follow, Mute
+from .social import Block, Follow, Mute, ProfileHighlight
 from .users import (
     AccessLog,
     OAuthAccount,
@@ -39,6 +39,7 @@ __all__ = [
     "PostImpression",
     "PostLike",
     "PostMedia",
+    "ProfileHighlight",
     "PushDevice",
     "Report",
     "User",

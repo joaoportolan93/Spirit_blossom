@@ -27,6 +27,7 @@ import { SettingsCircle } from "./pages/settings/SettingsCircle";
 import { SettingsBlocked } from "./pages/settings/SettingsBlocked";
 import { SettingsMuted } from "./pages/settings/SettingsMuted";
 import { SettingsAccount } from "./pages/settings/SettingsAccount";
+import { SettingsFeed } from "./pages/settings/SettingsFeed";
 import { SettingsNotifications } from "./pages/settings/SettingsNotifications";
 import { SettingsAppearance } from "./pages/settings/SettingsAppearance";
 
@@ -102,6 +103,7 @@ function AppShell() {
               <Route path="account" element={<SettingsAccount />} />
               <Route path="notifications" element={<SettingsNotifications />} />
               <Route path="privacy" element={<SettingsPrivacy />} />
+              <Route path="feed" element={<SettingsFeed />} />
               <Route path="appearance" element={<SettingsAppearance />} />
               <Route path="circle" element={<SettingsCircle />} />
               <Route path="blocked" element={<SettingsBlocked />} />

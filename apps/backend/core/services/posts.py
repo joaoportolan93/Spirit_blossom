@@ -26,10 +26,11 @@ from core.models import (
     PostBookmark,
     PostLike,
     PostMedia,
+    ProfileHighlight,
     UserProfile,
 )
 from core.utils.text_entities import extract_hashtags
-from core.utils.visibility import can_view_post, is_user_blocked, visible_posts_for
+from core.utils.visibility import can_view_post, can_view_profile, is_user_blocked, visible_posts_for
 
 _UNSET = object()
 _ALLOWED_EPHEMERAL_DURATIONS = {24, 48, 168, None}
@@ -970,6 +971,16 @@ def can_view_media_path(*, user, relative_path: str) -> bool:
             if not prof or not getattr(prof.user, "is_valid_for_auth", True):
                 return False
             return not is_user_blocked(user, prof.user)
+
+    if clean_rel.startswith("profile_highlights/"):
+        highlight = (
+            ProfileHighlight.objects.select_related("user")
+            .filter(kind=ProfileHighlight.Kind.PHOTO, image=clean_rel)
+            .first()
+        )
+        if not highlight or not getattr(highlight.user, "is_valid_for_auth", True):
+            return False
+        return can_view_profile(user, highlight.user)
 
     return False
 

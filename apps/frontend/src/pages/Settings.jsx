@@ -10,6 +10,7 @@ import {
   Palette,
   Settings as SettingsIcon,
   ShieldBan,
+  SlidersHorizontal,
   User,
   VolumeX,
 } from "lucide-react";
@@ -105,6 +106,12 @@ export function Settings() {
       label: t("settings.visibility"),
       description: t("settings.visibility_nav_desc"),
       icon: Eye,
+    },
+    {
+      to: "/settings/feed",
+      label: t("settings.feed"),
+      description: t("settings.feed_nav_desc"),
+      icon: SlidersHorizontal,
     },
     {
       to: "/settings/appearance",

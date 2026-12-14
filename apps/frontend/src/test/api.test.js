@@ -29,6 +29,13 @@ import {
   changePassword,
   getCurrentUser,
   getProfileLikes,
+  getForYouFeed,
+  getFeedFeedbacks,
+  createFeedFeedback,
+  deleteFeedFeedback,
+  deleteFeedHistory,
+  recordFeedImpressions,
+  getFeedTransparency,
 } from "../services/api";
 
 describe("API Service — CSRF & Interceptors", () => {
@@ -316,6 +323,66 @@ describe("API Service — CSRF & Interceptors", () => {
         new_password: "b",
         new_password_confirm: "b",
       });
+    });
+
+    it("Wave 11c helpers de feed, feedback, impressões (lote <= 50), histórico e transparência", async () => {
+      const controller = new AbortController();
+      const getSpy = vi.spyOn(api, "get").mockResolvedValue({ data: { items: [] } });
+      const postSpy = vi.spyOn(api, "post").mockResolvedValue({ data: { recorded: 1 } });
+      const delSpy = vi.spyOn(api, "delete").mockResolvedValue({ data: {} });
+
+      await getForYouFeed({ cursor: "sid:20", limit: 15, signal: controller.signal });
+      expect(getSpy).toHaveBeenCalledWith(
+        "/api/feed/for-you/?cursor=sid%3A20&limit=15",
+        { signal: controller.signal }
+      );
+
+      await getForYouFeed();
+      expect(getSpy).toHaveBeenCalledWith("/api/feed/for-you/?limit=20", undefined);
+
+      await getFeedFeedbacks({ signal: controller.signal });
+      expect(getSpy).toHaveBeenCalledWith("/api/feed/feedback/", { signal: controller.signal });
+
+      await getFeedFeedbacks();
+      expect(getSpy).toHaveBeenCalledWith("/api/feed/feedback/", undefined);
+
+      await getFeedTransparency({ signal: controller.signal });
+      expect(getSpy).toHaveBeenCalledWith("/api/feed/transparency/", { signal: controller.signal });
+
+      await getFeedTransparency();
+      expect(getSpy).toHaveBeenCalledWith("/api/feed/transparency/", undefined);
+
+      await createFeedFeedback({ feedback_type: "less_similar", post_id: "p-1" });
+      expect(postSpy).toHaveBeenCalledWith("/api/feed/feedback/", {
+        feedback_type: "less_similar",
+        post_id: "p-1",
+        value: "",
+      });
+
+      await deleteFeedFeedback("fb-1");
+      expect(delSpy).toHaveBeenCalledWith("/api/feed/feedback/fb-1/");
+
+      await deleteFeedHistory();
+      expect(delSpy).toHaveBeenCalledWith("/api/feed/history/");
+
+      // Lote vazio não dispara requisição
+      postSpy.mockClear();
+      expect(await recordFeedImpressions([])).toEqual({ recorded: 0 });
+      expect(postSpy).not.toHaveBeenCalled();
+
+      // Lote de 55 itens é fatiado em 50 + 5
+      const batch55 = Array.from({ length: 55 }, (_, i) => ({
+        post_id: `p-${i}`,
+        source: "for_you",
+        reason: "recommended",
+        position: i,
+      }));
+      const resBatch = await recordFeedImpressions(batch55);
+      expect(postSpy).toHaveBeenCalledTimes(2);
+      expect(postSpy.mock.calls[0][0]).toBe("/api/feed/impressions/");
+      expect(postSpy.mock.calls[0][1].items).toHaveLength(50);
+      expect(postSpy.mock.calls[1][1].items).toHaveLength(5);
+      expect(resBatch).toEqual({ recorded: 2 });
     });
   });
 });

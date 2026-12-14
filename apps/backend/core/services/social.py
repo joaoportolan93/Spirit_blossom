@@ -5,19 +5,23 @@ Operações de escrita e consultas para interações sociais (ADR-N2).
 from typing import Optional, Tuple
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Count, Exists, F, OrderBy, OuterRef, Q, QuerySet
+from django.db.models import Count, Exists, F, Max, OrderBy, OuterRef, Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
-from core.models import Block, Follow, Mute, UserProfile
+from core.models import Block, Follow, Mute, ProfileHighlight, UserProfile
+from core.models.social import MAX_PROFILE_HIGHLIGHTS
 from core.services.feed import invalidate_user_feed_cache
+from core.utils.image_security import delete_old_profile_image, sanitize_post_media_image
 from core.utils.visibility import (
     can_view_profile,
     get_profile_counters,
     get_relationship_status,
     is_user_blocked,
+    visible_posts_for,
 )
 
 __all__ = [
@@ -40,6 +44,9 @@ __all__ = [
     "accept_follow_request",
     "reject_follow_request",
     "suggest_users_to_follow",
+    "pin_profile_highlight",
+    "unpin_profile_highlight",
+    "list_profile_highlights",
 ]
 
 
@@ -601,3 +608,109 @@ def list_profile_connections(
 
     next_cursor = str(rows[-1].id) if len(rows) == clamped_limit else None
     return items, next_cursor
+
+
+@transaction.atomic
+def pin_profile_highlight(
+    *,
+    user,
+    kind: str,
+    post_id=None,
+    image_file=None,
+    caption: str = "",
+) -> ProfileHighlight:
+    """Fixa uma publicação própria ou uma foto avulsa nos destaques do perfil (máx. 5)."""
+    if kind not in (ProfileHighlight.Kind.POST, ProfileHighlight.Kind.PHOTO):
+        raise ValueError("Tipo de destaque inválido. Use 'post' ou 'photo'.")
+
+    User = get_user_model()
+    User.objects.select_for_update().filter(pk=user.pk).exists()
+
+    # Remove destaques apontando para posts próprios expirados/ocultados antes de contar
+    now = timezone.now()
+    ProfileHighlight.objects.filter(user=user, kind=ProfileHighlight.Kind.POST).filter(
+        Q(post__isnull=True)
+        | Q(post__is_hidden=True)
+        | (Q(post__expires_at__isnull=False) & Q(post__expires_at__lte=now))
+    ).delete()
+
+    target_post = None
+    sanitized_image = None
+    clean_caption = (caption or "").strip()[:120]
+
+    if kind == ProfileHighlight.Kind.POST:
+        if not post_id:
+            raise ValueError("Informe o post_id para fixar uma publicação.")
+        target_post = visible_posts_for(user).filter(pk=post_id, author=user).first()
+        if not target_post:
+            raise ValueError("Publicação não encontrada ou indisponível para fixação.")
+        if ProfileHighlight.objects.filter(user=user, post=target_post).exists():
+            raise ValueError("Esta publicação já está fixada no seu perfil.")
+        clean_caption = ""
+    else:
+        if not image_file:
+            raise ValueError("Envie uma imagem válida para fixar no perfil.")
+        try:
+            sanitized_image = sanitize_post_media_image(image_file)
+        except DjangoValidationError as exc:
+            msg = "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc)
+            raise ValueError(msg)
+
+    current_count = ProfileHighlight.objects.filter(user=user).count()
+    if current_count >= MAX_PROFILE_HIGHLIGHTS:
+        raise ValueError(f"Limite de {MAX_PROFILE_HIGHLIGHTS} fixados atingido — desafixe um.")
+
+    agg = ProfileHighlight.objects.filter(user=user).aggregate(max_pos=Max("position"))
+    next_pos = (agg["max_pos"] + 1) if agg["max_pos"] is not None else 0
+
+    highlight = ProfileHighlight(
+        user=user,
+        kind=kind,
+        post=target_post,
+        caption=clean_caption,
+        position=next_pos,
+    )
+    if sanitized_image is not None:
+        highlight.image.save(sanitized_image.name, sanitized_image, save=False)
+    highlight.save()
+    return highlight
+
+
+def unpin_profile_highlight(*, user, highlight_id) -> bool:
+    """Remove destaque pertencente ao usuário e exclui arquivo físico se for foto."""
+    highlight = ProfileHighlight.objects.filter(pk=highlight_id, user=user).first()
+    if not highlight:
+        return False
+    if highlight.image:
+        delete_old_profile_image(highlight, "image")
+    highlight.delete()
+    return True
+
+
+def list_profile_highlights(*, viewer, target_user) -> list[ProfileHighlight]:
+    """Lista destaques do perfil respeitando privacidade, bloqueio e visibilidade dos posts."""
+    if not can_view_profile(viewer, target_user):
+        return []
+
+    rows = list(
+        ProfileHighlight.objects.filter(user=target_user)
+        .select_related("post", "post__author", "post__author__profile")
+        .prefetch_related("post__media")
+        .order_by("position", "-created_at")
+    )
+    if not rows:
+        return []
+
+    post_ids = [r.post_id for r in rows if r.kind == ProfileHighlight.Kind.POST and r.post_id]
+    visible_post_ids = set(
+        visible_posts_for(viewer).filter(pk__in=post_ids).values_list("pk", flat=True)
+    )
+
+    visible_rows: list[ProfileHighlight] = []
+    for row in rows:
+        if row.kind == ProfileHighlight.Kind.POST:
+            if row.post_id and row.post_id in visible_post_ids:
+                visible_rows.append(row)
+        else:
+            visible_rows.append(row)
+    return visible_rows[:MAX_PROFILE_HIGHLIGHTS]
